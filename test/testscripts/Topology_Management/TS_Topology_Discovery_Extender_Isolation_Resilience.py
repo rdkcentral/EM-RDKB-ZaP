@@ -43,13 +43,13 @@ def test_topology_discovery_extender_isolation_resilience(initialize):
         if missing_al_macs:
             report_logger.print_error("FAIL: Could not collect AL MAC addresses for: " + ", ".join(missing_al_macs))
             return
-        core_dump_check_timestamp = time.time()
         report_logger.print_info(f"INFO: Found {len(extenders)} enabled Extenders: {extenders}")
         ieee1905_agent_service = get_em_services(initialize, "extender", service="ieee1905_agent")
 
         # Select one Extender for the IEEE 1905 service isolation check.
         report_logger.print_step("STEP 2: Select an Extender for the isolation test")
         isolated_extender = random.choice(extenders)
+        core_dump_check_timestamp = initialize.get_time_stamp(isolated_extender)
         isolated_al_mac = expected_devices[isolated_extender].lower()
         expected_active_devices = {
             device: al_mac
@@ -83,8 +83,8 @@ def test_topology_discovery_extender_isolation_resilience(initialize):
         core_dump_files = initialize.get_core_dump_status(isolated_extender, core_dump_check_timestamp)
         if core_dump_files:
             report_logger.print_error(f"FAIL: Core dump(s) found on {isolated_extender}: {', '.join(core_dump_files)}")
-            return
-        report_logger.print_success(f"PASS: No new core dumps found on {isolated_extender}")
+        else:
+            report_logger.print_success(f"PASS: No new core dumps found on {isolated_extender}")
 
         # Start the Controller capture after confirming the selected Extender service is stopped.
         capture_name = device_utils.start_capture(initialize, "controller", "topology_discovery_extender_isolation_resilience", step=6)

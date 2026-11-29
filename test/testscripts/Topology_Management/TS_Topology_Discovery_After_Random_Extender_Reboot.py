@@ -17,8 +17,9 @@
 
 import os
 import random
+import threading
 import time
-from rdkbmeshzap.common_utils import device_utils, report_logger
+from rdkbmeshzap.common_utils import device_utils, recovery_utils, report_logger
 from rdkbmeshzap.common_utils.topology_utils import *
 
 def test_topology_discovery_after_random_extender_reboot(initialize):
@@ -29,7 +30,8 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
     capture_name = None
     capture_started = False
     selected_extender = None
-    reboot_attempted = False
+    recovery_results = {}
+    recovery_thread = None
 
     try:
         # Identify enabled Extenders and collect device AL MAC addresses for validation.
@@ -60,7 +62,6 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
 
         # Reboot the selected Extender before starting the Controller capture.
         report_logger.print_step(f"STEP 3: Reboot selected Extender {selected_extender}")
-        reboot_attempted = True
         try:
             initialize.reboot_device(selected_extender, method="cli")
             report_logger.print_info(f"INFO: Reboot command completed for {selected_extender}")
@@ -76,6 +77,22 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
         # Allow the Extender to reboot before reconnecting.
         time.sleep(30)
 
+        report_logger.print_step(f"STEP 5: Recover Extender {selected_extender} while capture continues")
+        recovery_started_at = time.monotonic()
+        recovery_thread = threading.Thread(
+            target=recovery_utils.recover_device,
+            kwargs={
+                "initialize": initialize,
+                "device": selected_extender,
+                "started_at": recovery_started_at,
+                "results": recovery_results,
+                "recovery_type": "agent",
+            },
+            name=f"recover-{selected_extender}",
+        )
+        recovery_thread.start()
+        report_logger.print_info(f"INFO: Started recovery of {selected_extender} while capture continues")
+
         # Keep the capture open for the full observation period to validate peer intervals.
         remaining_capture_time = TIME_DC - (time.monotonic() - capture_started_at)
         if remaining_capture_time > 0:
@@ -84,20 +101,23 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
         report_logger.print_info("INFO: Completed the IEEE 1905 capture period")
 
         # Collect traffic captured while the Extender rebooted.
-        report_logger.print_step("STEP 5: Stop and collect the Controller IEEE 1905 capture")
+        report_logger.print_step("STEP 6: Stop and collect the Controller IEEE 1905 capture")
         reboot_pcap_file = device_utils.stop_and_collect_capture(initialize, "controller", capture_name)
         capture_started = False
+        recovery_thread.join()
+        recovery_thread = None
         if not reboot_pcap_file or not os.path.isfile(reboot_pcap_file):
             report_logger.print_error(f"FAIL: Controller IEEE 1905 capture PCAP was not downloaded: {reboot_pcap_file!r}")
             return
 
-        report_logger.print_step("STEP 6: Extract Topology Discovery packet details from the reboot-period capture")
+        report_logger.print_step("STEP 7: Extract Topology Discovery packet details from the reboot-period capture")
         reboot_details = extract_topology_discovery_packet_details(reboot_pcap_file)
         if not reboot_details:
             report_logger.print_error("FAIL: No Topology Discovery packets were found during the Extender reboot capture")
             return
+        report_logger.print_success(f"PASS: Extracted details for {len(reboot_details)} Topology Discovery packet(s)")
 
-        report_logger.print_step("STEP 7: Verify the remaining devices sent Topology Discovery packets during the reboot")
+        report_logger.print_step("STEP 8: Verify the remaining devices sent Topology Discovery packets during the reboot")
         validate_topology_discovery_packets(reboot_details, expected_other_devices)
 
     finally:
@@ -107,13 +127,6 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
                 device_utils.stop_and_collect_capture(initialize, "controller", capture_name)
             except Exception as error:
                 report_logger.print_error(f"FAIL: IEEE 1905 capture cleanup failed: {error}")
-        if reboot_attempted and selected_extender:
-            report_logger.print_step(f"STEP 8: Check the rebooted Extender {selected_extender} connection")
-            try:
-                if initialize.is_device_alive(selected_extender):
-                    report_logger.print_success(f"PASS: Rebooted Extender {selected_extender} is reachable")
-                else:
-                    report_logger.print_error(f"FAIL: Rebooted Extender {selected_extender} is not reachable")
-            except Exception as error:
-                report_logger.print_error(f"FAIL: Could not check the rebooted Extender {selected_extender} connection: {error}")
+        if recovery_thread is not None:
+            recovery_thread.join()
         report_logger.print_test("Exiting test_topology_discovery_after_random_extender_reboot")

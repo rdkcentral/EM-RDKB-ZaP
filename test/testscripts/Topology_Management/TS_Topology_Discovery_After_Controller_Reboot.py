@@ -28,18 +28,17 @@ def test_topology_discovery_after_controller_reboot(initialize):
     report_logger.print_test("Entering test_topology_discovery_after_controller_reboot")
     capture_name = None
     capture_started = False
-    capture_started_at = None
 
     try:
-        report_logger.print_step("STEP 1: Discover all enabled Extenders")
+        report_logger.print_step("STEP 1: Identify enabled Extenders")
         extenders = device_utils.get_enabled_extenders(initialize)
         if not extenders:
             report_logger.print_error("FAIL: No enabled Extenders found in infra.yaml")
             return
-        report_logger.print_info(f"INFO: Enabled Extenders for this recovery test: {extenders}")
+        report_logger.print_info(f"INFO: Found {len(extenders)} enabled Extenders: {extenders}")
 
-        # Record enabled-device AL MACs for post-reboot packet validation.
-        report_logger.print_step("STEP 2: Collect enabled device AL MAC addresses")
+        # Record device AL MACs for post-reboot packet validation.
+        report_logger.print_step("STEP 2: Identify Extenders and collect AL MAC addresses for all devices")
         expected_devices = device_utils.get_enabled_device_al_macs(initialize)
         if "controller" not in expected_devices:
             report_logger.print_error("FAIL: Could not collect the Controller AL MAC address")
@@ -48,7 +47,7 @@ def test_topology_discovery_after_controller_reboot(initialize):
         if missing_al_macs:
             report_logger.print_error("FAIL: Could not collect AL MAC addresses for: " + ", ".join(missing_al_macs))
             return
-        report_logger.print_success("PASS: Collected AL MAC addresses for all enabled devices")
+        report_logger.print_success("PASS: Collected AL MAC addresses for all devices")
 
         # Share the reboot timestamp across Controller and Extender recovery checks.
         report_logger.print_step("STEP 3: Reboot the Controller")
@@ -79,14 +78,8 @@ def test_topology_discovery_after_controller_reboot(initialize):
             return
         report_logger.print_success("PASS: Controller recovered successfully")
 
-        # Capture Controller IEEE 1905 traffic while Extender recovery is checked concurrently.
-        report_logger.print_step("STEP 5: Start IEEE 1905 packet capture on the Controller after recovery")
-        capture_name = device_utils.start_capture(initialize, "controller", "topology_management_discovery_after_controller_reboot", step=5)
-        capture_started = True
-        capture_started_at = time.monotonic()
-
-        # Check each Extender's reachability and services concurrently during the IEEE 1905 capture.
-        report_logger.print_step("STEP 6: Capture IEEE 1905 traffic while validating Extender recovery in parallel")
+        # Recover all Extenders before starting the topology discovery capture.
+        report_logger.print_step("STEP 5: Recover all Extenders after Controller reboot")
         recovery_times = {}
         with ThreadPoolExecutor(max_workers=len(extenders)) as executor:
             futures = {
@@ -101,7 +94,11 @@ def test_topology_discovery_after_controller_reboot(initialize):
                 for extender in extenders
             }
             for future in as_completed(futures):
-                future.result()
+                extender = futures[future]
+                try:
+                    future.result()
+                except Exception as error:
+                    recovery_times[extender] = error
         for extender in extenders:
             result = recovery_times.get(extender)
             if isinstance(result, BaseException):
@@ -112,14 +109,28 @@ def test_topology_discovery_after_controller_reboot(initialize):
                 report_logger.print_error(f"FAIL: {extender} is not reachable after Controller reboot")
             else:
                 report_logger.print_success(f"PASS: {extender} recovered within the KPI in {result:.1f}s")
+
+        if any(
+            not isinstance(recovery_times.get(extender), (int, float))
+            or isinstance(recovery_times.get(extender), bool)
+            or not initialize.is_device_alive(extender)
+            for extender in extenders
+        ):
+            report_logger.print_error("FAIL: Not all Extenders were reachable after Controller reboot")
+            return
+
+        # Start the Controller IEEE 1905 capture after all Extenders are reachable.
+        report_logger.print_step("STEP 6: Start IEEE 1905 packet capture on the Controller")
+        capture_name = device_utils.start_capture(initialize, "controller", "topology_management_discovery_after_controller_reboot", step=6)
+        capture_started = True
+
         # Keep the Controller IEEE 1905 capture running for the full observation period.
-        remaining_capture_time = TIME_DC - (time.monotonic() - capture_started_at)
-        if remaining_capture_time > 0:
-            report_logger.print_info(f"INFO: Continuing the Controller IEEE 1905 capture for {remaining_capture_time:.1f} more seconds")
-            time.sleep(remaining_capture_time)
+        report_logger.print_step(f"STEP 7: Capture IEEE 1905 traffic for {TIME_DC // 60} minutes")
+        time.sleep(TIME_DC)
+        report_logger.print_info("INFO: Completed the IEEE 1905 capture period")
 
         # Stop the IEEE 1905 capture and retrieve its PCAP file for analysis.
-        report_logger.print_step("STEP 7: Stop and collect the Controller IEEE 1905 capture")
+        report_logger.print_step("STEP 8: Stop and collect the IEEE 1905 capture from the Controller")
         pcap_file = device_utils.stop_and_collect_capture(initialize, "controller", capture_name)
         capture_started = False
         if not pcap_file or not os.path.isfile(pcap_file):
@@ -127,15 +138,16 @@ def test_topology_discovery_after_controller_reboot(initialize):
             return
 
         # Extract Topology Discovery packets from the Controller IEEE 1905 capture.
-        report_logger.print_step("STEP 8: Extract Topology Discovery packet details from the IEEE 1905 capture")
+        report_logger.print_step("STEP 9: Extract Topology Discovery packet details from the IEEE 1905 capture")
+        report_logger.print_info("INFO: Extracting Topology Discovery packet details")
         details = extract_topology_discovery_packet_details(pcap_file)
         if not details:
             report_logger.print_error("FAIL: No Topology Discovery packets were found in the captured IEEE 1905 traffic")
             return
         report_logger.print_success(f"PASS: Extracted details for {len(details)} Topology Discovery packet(s) from the IEEE 1905 capture data")
 
-        # Confirm every enabled device transmitted Discovery packets at valid intervals.
-        report_logger.print_step(f"STEP 9: Verify all {len(expected_devices)} enabled devices sent Topology Discovery packets and meet the interval limit")
+        # Confirm every device transmitted Discovery packets at valid intervals.
+        report_logger.print_step(f"STEP 10: Verify all {len(expected_devices)} devices sent Topology Discovery packets and meet the interval limit")
         validate_topology_discovery_packets(details, expected_devices)
 
     finally:

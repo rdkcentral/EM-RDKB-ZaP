@@ -453,6 +453,7 @@ def validate_topology_discovery_packets(discovery_details, expected_devices):
     if not expected_devices:
         report_logger.print_error("FAIL: No enabled devices available for discovery validation")
         return False
+    minimum_packet_count = max(2, (TIME_DC + MAX_DISCOVERY_INTERVAL - 1) // MAX_DISCOVERY_INTERVAL)
     expected_macs = {al_mac.lower() for al_mac in expected_devices.values()}
     packets_by_mac = defaultdict(list)
     for packet in discovery_details:
@@ -465,8 +466,8 @@ def validate_topology_discovery_packets(discovery_details, expected_devices):
         if not timestamps:
             report_logger.print_error(f"FAIL: {device} (AL MAC {al_mac}) sent no discovery packets")
             continue
-        if len(timestamps) < 2:
-            report_logger.print_error(f"FAIL: {device} (AL MAC {al_mac}) sent fewer than two Topology Discovery packets; interval could not be verified")
+        if len(timestamps) < minimum_packet_count:
+            report_logger.print_error(f"FAIL: {device} (AL MAC {al_mac}) sent fewer than {minimum_packet_count} Topology Discovery packets for the {TIME_DC}s observation period")
             continue
         intervals = [later - earlier for earlier, later in zip(timestamps, timestamps[1:])]
         invalid_intervals = [interval for interval in intervals if not 0 < interval <= MAX_DISCOVERY_INTERVAL]

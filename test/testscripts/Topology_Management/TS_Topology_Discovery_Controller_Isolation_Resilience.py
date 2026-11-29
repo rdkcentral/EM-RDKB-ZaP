@@ -36,7 +36,7 @@ def test_topology_discovery_controller_isolation_resilience(initialize):
         if not extenders or "controller" not in expected_devices:
             report_logger.print_error("FAIL: Enabled Controller and Extender devices are required")
             return
-        core_dump_check_timestamp = time.time()
+        core_dump_check_timestamp = initialize.get_time_stamp("controller")
         missing_al_macs = [extender for extender in extenders if extender not in expected_devices]
         if missing_al_macs:
             report_logger.print_error("FAIL: Could not collect AL MAC addresses for: " + ", ".join(missing_al_macs))
@@ -72,8 +72,8 @@ def test_topology_discovery_controller_isolation_resilience(initialize):
         core_dump_files = initialize.get_core_dump_status("controller", core_dump_check_timestamp)
         if core_dump_files:
             report_logger.print_error(f"FAIL: Core dump(s) found on Controller: {', '.join(core_dump_files)}")
-            return
-        report_logger.print_success("PASS: No new core dumps found on the Controller")
+        else:
+            report_logger.print_success("PASS: No new core dumps found on the Controller")
 
         # Start IEEE 1905 captures on all enabled Extenders after confirming the Controller service is stopped.
         report_logger.print_step("STEP 5: Start IEEE 1905 captures on all Extenders")

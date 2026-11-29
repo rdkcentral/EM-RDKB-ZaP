@@ -38,7 +38,10 @@ def test_topology_discovery_all_extenders_ieee1905_disabled(initialize):
             report_logger.print_error("FAIL: No enabled Extenders found in infra.yaml")
             return
         expected_devices = device_utils.get_enabled_device_al_macs(initialize)
-        core_dump_check_timestamp = time.time()
+        core_dump_baselines = {
+            extender: initialize.get_time_stamp(extender)
+            for extender in extenders
+        }
         report_logger.print_info(f"INFO: Found {len(extenders)} enabled Extenders: {extenders}")
         ieee1905_agent_service = get_em_services(initialize, "extender", service="ieee1905_agent")
 
@@ -69,17 +72,12 @@ def test_topology_discovery_all_extenders_ieee1905_disabled(initialize):
         # Check for core dumps created after the Extender services were stopped.
         report_logger.print_step("STEP 4: Check Extenders with stopped IEEE 1905 agents for core dumps")
         core_dump_devices = extenders
-        core_dump_failures = []
         for device in core_dump_devices:
-            core_dump_files = initialize.get_core_dump_status(device, core_dump_check_timestamp)
+            core_dump_files = initialize.get_core_dump_status(device, core_dump_baselines[device])
             if core_dump_files:
-                core_dump_failures.append(f"{device}: {', '.join(core_dump_files)}")
                 report_logger.print_error(f"FAIL: Core dump(s) found on {device}: {', '.join(core_dump_files)}")
             else:
                 report_logger.print_success(f"PASS: No new core dumps found on {device}")
-        if core_dump_failures:
-            report_logger.print_error("FAIL: Core dumps detected: " + "; ".join(core_dump_failures))
-            return
 
         # Start an IEEE 1905 capture after all targeted Extender agents are stopped.
         capture_name = device_utils.start_capture(initialize, "controller", "topology_discovery_all_extenders_ieee1905_disabled", step=5)
