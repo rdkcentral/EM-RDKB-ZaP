@@ -453,7 +453,7 @@ def validate_topology_discovery_packets(discovery_details, expected_devices):
     if not expected_devices:
         report_logger.print_error("FAIL: No enabled devices available for discovery validation")
         return False
-    minimum_packet_count = max(2, (TIME_DC + MAX_DISCOVERY_INTERVAL - 1) // MAX_DISCOVERY_INTERVAL)
+    minimum_packet_count = max(2, TIME_DC // MAX_DISCOVERY_INTERVAL)
     expected_macs = {al_mac.lower() for al_mac in expected_devices.values()}
     packets_by_mac = defaultdict(list)
     for packet in discovery_details:
@@ -476,6 +476,15 @@ def validate_topology_discovery_packets(discovery_details, expected_devices):
                 f"FAIL: {device} (AL MAC {al_mac}) has invalid discovery intervals: "
                 f"{', '.join(f'{interval:.3f}s' for interval in invalid_intervals)} "
                 f"(limit: {MAX_DISCOVERY_INTERVAL}s)"
+            )
+            continue
+        observed_span = timestamps[-1] - timestamps[0]
+        minimum_observed_span = TIME_DC - (2 * MAX_DISCOVERY_INTERVAL)
+        if observed_span < minimum_observed_span:
+            report_logger.print_error(
+                f"FAIL: {device} (AL MAC {al_mac}) discovery packets cover only "
+                f"{observed_span:.3f}s of the {TIME_DC}s observation period "
+                f"(minimum: {minimum_observed_span}s)"
             )
             continue
         report_logger.print_success(f"PASS: {device} sent Topology Discovery packets with all intervals at or below {MAX_DISCOVERY_INTERVAL}s")

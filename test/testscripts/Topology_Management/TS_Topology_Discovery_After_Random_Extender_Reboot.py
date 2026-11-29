@@ -62,6 +62,7 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
 
         # Reboot the selected Extender before starting the Controller capture.
         report_logger.print_step(f"STEP 3: Reboot selected Extender {selected_extender}")
+        recovery_started_at = time.monotonic()
         try:
             initialize.reboot_device(selected_extender, method="cli")
             report_logger.print_info(f"INFO: Reboot command completed for {selected_extender}")
@@ -72,13 +73,12 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
         # Start capturing immediately after issuing the reboot, while the Extender recovers.
         capture_name = device_utils.start_capture(initialize, "controller", "topology_discovery_during_random_extender_reboot", step=4)
         capture_started = True
-        capture_started_at = time.monotonic()
+        capture_deadline = time.monotonic() + TIME_DC
 
         # Allow the Extender to reboot before reconnecting.
         time.sleep(30)
 
         report_logger.print_step(f"STEP 5: Recover Extender {selected_extender} while capture continues")
-        recovery_started_at = time.monotonic()
         recovery_thread = threading.Thread(
             target=recovery_utils.recover_device,
             kwargs={
@@ -91,12 +91,11 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
             name=f"recover-{selected_extender}",
         )
         recovery_thread.start()
-        report_logger.print_info(f"INFO: Started recovery of {selected_extender} while capture continues")
 
         # Keep the capture open for the full observation period to validate peer intervals.
-        remaining_capture_time = TIME_DC - (time.monotonic() - capture_started_at)
+        remaining_capture_time = capture_deadline - time.monotonic()
+        report_logger.print_info(f"INFO: Recovery started for {selected_extender}; continuing IEEE 1905 traffic capture for {max(remaining_capture_time, 0):.1f} more seconds")
         if remaining_capture_time > 0:
-            report_logger.print_info(f"INFO: Continue capturing IEEE 1905 traffic for {remaining_capture_time:.1f} more seconds")
             time.sleep(remaining_capture_time)
         report_logger.print_info("INFO: Completed the IEEE 1905 capture period")
 
