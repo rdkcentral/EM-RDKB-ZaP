@@ -404,6 +404,24 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.set_fronthaul_network_state(device, profile_identifier, enable)
+
+    def set_2g_radio_state(self, device: str, enable: bool, method: str = "gui") -> bool:
+        """Set the 2.4 GHz radio state on the device through the selected interface."""
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.set_2g_radio_state(device, enable)
+    
+    def set_5g_radio_state(self, device: str, enable: bool, method: str = "gui") -> bool:
+        """Set the 5 GHz radio state on the device through the selected interface."""
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.set_5g_radio_state(device, enable)
+
+    def set_6g_radio_state(self, device: str, enable: bool, method: str = "gui") -> bool:
+        """Set the 6 GHz radio state on the device through the selected interface."""
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.set_6g_radio_state(device, enable)
     
     def get_fronthaul_password(self,
         device: str,
