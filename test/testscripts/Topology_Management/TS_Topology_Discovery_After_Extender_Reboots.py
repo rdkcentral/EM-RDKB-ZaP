@@ -115,7 +115,7 @@ def test_topology_discovery_after_extender_reboots(initialize):
         # Verify each enabled device's packet count and discovery interval.
         report_logger.print_step(f"STEP 8: Verify all {len(expected_devices)} enabled devices sent Topology Discovery packets and meet the interval limit")
         validate_topology_discovery_packets(details, expected_devices)
- 
+
     finally:
         if capture_started:
             try:

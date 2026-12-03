@@ -52,7 +52,24 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
 
         # Select one enabled Extender for reboot; packet validation will cover its peers only.
         report_logger.print_step("STEP 2: Select an Extender for reboot")
-        selected_extender = random.choice(extenders)
+        devices = ["controller"] + extenders
+        parent_by_extender = {}
+        for extender in extenders:
+            parent, _ = device_utils.get_extender_parent_device(initialize, extender, devices)
+            if not parent or parent == extender:
+                report_logger.print_error(f"FAIL: Could not identify the parent of {extender}")
+                return
+            parent_by_extender[extender] = parent
+        # Reboot a leaf Extender so its descendants remain online for validation.
+        leaf_extenders = [
+            extender
+            for extender in extenders
+            if extender not in parent_by_extender.values()
+        ]
+        if not leaf_extenders:
+            report_logger.print_error("FAIL: No leaf Extender is available for reboot")
+            return
+        selected_extender = random.choice(leaf_extenders)
         expected_other_devices = {
             device: al_mac
             for device, al_mac in expected_devices.items()
@@ -105,6 +122,10 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
         capture_started = False
         recovery_thread.join()
         recovery_thread = None
+        recovery_result = recovery_results.get(selected_extender)
+        if not isinstance(recovery_result, (int, float)) or isinstance(recovery_result, bool):
+            report_logger.print_error(f"FAIL: {selected_extender} recovery failed: {recovery_result!r}")
+            return
         if not reboot_pcap_file or not os.path.isfile(reboot_pcap_file):
             report_logger.print_error(f"FAIL: Controller IEEE 1905 capture PCAP was not downloaded: {reboot_pcap_file!r}")
             return
