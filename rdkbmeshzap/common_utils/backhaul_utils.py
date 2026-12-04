@@ -1,0 +1,250 @@
+# If not stated otherwise in this file or this component LICENSE file the
+# following copyright and licenses apply:
+#
+# Copyright 2026 RDK Management
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import re
+import shlex
+import time
+from scapy.all import Ether
+from scapy.all import rdpcap
+from rdkbmeshzap.common_utils import report_logger
+from rdkbmeshzap.common_utils import device_utils
+from rdkbmeshzap.common_utils.recovery_utils import get_recovery_kpi, RETRY_INTERVAL_SECONDS
+
+ETHERTYPE_EAPOL = 0x888E
+EAPOL_TYPE_KEY = 3
+
+def get_eapol_capture_filter(initialize, device):
+    """Return the EAPOL capture filter configured for the device in platform YAML."""
+    return initialize.read_from_database(device, "filter_eapol")
+
+def get_interface_down_wait_seconds(initialize):
+    """Return the configured backhaul interface down-wait time in seconds."""
+    return float(initialize.read_from_database("test_parameters", "backhaul_interface_down_wait_seconds"))
+
+def get_backhaul_link_details(initialize, agent, backhaul_iface):
+    """
+    Syntax: get_backhaul_link_details(initialize, agent, backhaul_iface)
+    Description: Get the connected BSSID and SSID of the backhaul interface.
+    Parameters: initialize - Testbed interface; agent - Agent device name;
+                backhaul_iface - Agent backhaul interface.
+    Return Value: A tuple of (bssid, ssid); each value is None when not available.
+    Example: get_backhaul_link_details(initialize, "extender1", "wifi1.3")
+    """
+    bssids = initialize.get_iw_link_details(agent, backhaul_iface, "bssid")
+    ssids = initialize.get_iw_link_details(agent, backhaul_iface, "ssid")
+    return (bssids[0].lower() if bssids else None, ssids[0].strip() if ssids else None)
+
+# Canonical AKM suites: sae (WPA3-Personal incl. SAE-EXT-KEY/FT), psk (WPA2-Personal), eap (802.1X enterprise)
+AKM_ALIASES = {
+    "sae": "sae", "sae-ext-key": "sae", "ft-sae": "sae",
+    "psk": "psk", "wpa2-psk": "psk", "psk-sha256": "psk", "ft-psk": "psk",
+    "eap": "eap", "dot1x": "eap", "wpa-eap": "eap", "802.1x": "eap", "eap-sha256": "eap",
+}
+
+
+def canonical_akm_suites(value):
+    """Return the set of canonical AKM suites in a configured value such as 'sae' or 'psk+sae'."""
+    tokens = [t for t in re.split(r"[,+\s]+", str(value).strip().lower()) if t]
+    return {AKM_ALIASES.get(t, f"unknown({t})") for t in tokens}
+
+def get_advertised_backhaul_akm(initialize, agent, backhaul_iface, bssid):
+    """
+    Syntax: get_advertised_backhaul_akm(initialize, agent, backhaul_iface, bssid)
+    Description: Read the AKM suites advertised by the connected backhaul BSSID from 'iw scan dump' on the
+                 Agent. No active scan is triggered (an off-channel scan drops the backhaul link that carries the management SSH); the cached scan dump is re-read until the BSSID is listed.
+    Parameters: initialize - Testbed interface; agent - Agent device name; backhaul_iface - Agent backhaul
+                interface; bssid - connected backhaul BSSID.
+    Return Value: Set of normalized security families (WPA2, WPA3, ...); empty set if the BSSID has no entry.
+    """
+    iface = shlex.quote(backhaul_iface)
+    for attempt in range(1, 4):
+        result = initialize.execute_command(agent, f"iw dev {iface} scan dump")
+        text = str(result[0] if isinstance(result, (tuple, list)) else result)
+        for block in re.split(r"(?m)^BSS ", text)[1:]:
+            match = re.match(r"([0-9a-fA-F:]{17})", block)
+            suites = re.search(r"Authentication suites:\s*(.*)", block)
+            if not match or not suites or match.group(1).lower() != str(bssid).lower():
+                continue
+            names = {"SAE": "sae", "PSK": "psk", "802.1X": "eap"}
+            found = {names[t] for t in re.findall(r"SAE|PSK|802\.1X", suites.group(1))}
+            return found
+        report_logger.print_info(f"INFO: {agent}: BSSID {bssid} not in scan results (attempt {attempt}/3)")
+        time.sleep(3)
+    return set()
+
+def verify_backhaul_akm(initialize, agent, backhaul_iface, configured_akm, expected_ssid, bssid):
+    """
+    Syntax: verify_backhaul_akm(initialize, agent, backhaul_iface, configured_akm, expected_ssid, bssid)
+    Description: Verify the AKM advertised by the controller backhaul BSS (from 'iw scan dump' on the Agent)
+                 is allowed by the configured BackhaulAKMsAllowed value.
+    Parameters: As get_advertised_backhaul_akm plus configured_akm - BackhaulAKMsAllowed value.
+    Return Value: Advertised security families; raises AssertionError on mismatch.
+    """
+    advertised = get_advertised_backhaul_akm(initialize, agent, backhaul_iface, bssid)
+    if not advertised:
+        report_logger.print_error(f"FAIL: {agent}: No scan entry with AKM suites for connected BSSID {bssid} on {backhaul_iface}")
+        raise AssertionError(f"{agent}: No AKM suites found in scan results")
+    allowed = canonical_akm_suites(configured_akm)
+    if not advertised <= allowed:
+        report_logger.print_error(f"FAIL: {agent}: Advertised AKM suites {sorted(advertised)} not allowed by configured BackhaulAKMsAllowed {configured_akm} ({sorted(allowed)})")
+        raise AssertionError(f"{agent}: Advertised AKM suites {sorted(advertised)} not allowed by {configured_akm}")
+    report_logger.print_success(f"PASS: {agent} advertised AKM suites {sorted(advertised)} match configured AKM {configured_akm}")
+    return sorted(advertised)
+
+def verify_backhaul_association(initialize, agent, backhaul_iface, expected_ssid):
+    """
+    Syntax: verify_backhaul_association(initialize, agent, backhaul_iface, expected_ssid)
+    Description: Verify association to the expected backhaul SSID.
+    Parameters: initialize - Testbed interface; agent - Agent device name;
+                backhaul_iface - Agent backhaul interface; expected_ssid - Expected backhaul SSID.
+    Return Value: The iw dev link output for the backhaul interface.
+    Example: verify_backhaul_association(initialize, "extender1", "wifi1.3", "mesh_backhaul")
+    """
+    if not initialize.get_wireless_backhaul_connection_status(agent, backhaul_iface):
+        report_logger.print_error(f"FAIL: {agent}: Agent is not connected on {backhaul_iface}")
+        raise AssertionError(f"{agent}: Agent is not connected on {backhaul_iface}")
+    _, ssid = get_backhaul_link_details(initialize, agent, backhaul_iface)
+    if ssid is None:
+        report_logger.print_error(f"FAIL: {agent}: SSID not found in link output on {backhaul_iface}")
+        raise AssertionError(f"{agent}: SSID not found in link output")
+    if ssid != expected_ssid:
+        report_logger.print_error(f"FAIL: {agent}: Expected SSID {expected_ssid!r}, got {ssid!r}")
+        raise AssertionError(f"{agent}: Agent is not connected to expected SSID {expected_ssid!r}; got {ssid!r}")
+    report_logger.print_success(f"PASS: {agent} is connected to {ssid!r} on {backhaul_iface}")
+    return initialize.get_iw_dev_link_info(agent, backhaul_iface)
+
+def verify_controller_connectivity(initialize, agent, controller_ip):
+    """
+    Syntax: verify_controller_connectivity(initialize, agent, controller_ip)
+    Description: Verify the agent can reach the controller by ping with 0% packet loss.
+    Parameters: initialize - Testbed interface; agent - Agent device name;
+                controller_ip - Controller bridge IP address.
+    Return Value: None; raises AssertionError when the ping output is missing or shows packet loss.
+    Example: verify_controller_connectivity(initialize, "extender1", "192.168.1.1")
+    """
+    ping_output = initialize.execute_command(agent, f"ping -c 4 -W 2 {shlex.quote(controller_ip)}")
+    match = re.search(r"(\d+(?:\.\d+)?)%\s+packet loss", ping_output)
+    if not match:
+        report_logger.print_error(f"FAIL: {agent}: Packet loss value not found in ping output:\n{ping_output}")
+        raise AssertionError(f"Packet loss value not found in ping output:\n{ping_output}")
+    if float(match.group(1)) != 0:
+        report_logger.print_error(f"FAIL: {agent}: Controller {controller_ip} ping shows {match.group(1)}% packet loss\n{ping_output}")
+        raise AssertionError(f"Controller-Agent connectivity failed: {match.group(1)}% packet loss\n{ping_output}")
+    report_logger.print_success(f"PASS: {agent} reached controller {controller_ip} with 0% packet loss")
+
+def wait_for_reconnect(initialize, agent, backhaul_iface, expected_ssid):
+    """
+    Syntax: wait_for_reconnect(initialize, agent, backhaul_iface, expected_ssid)
+    Description: Wait for backhaul reconnection to the expected SSID within the agent recovery KPI.
+    Parameters: initialize - Testbed interface; agent - Agent device name;
+                backhaul_iface - Agent backhaul interface; expected_ssid - SSID to reconnect to.
+    Return Value: A tuple of (bssid, ssid) on reconnection, otherwise None after logging the error.
+    Example: wait_for_reconnect(initialize, "extender1", "wifi1.3", "mesh_backhaul")
+    """
+    recovery_kpi = get_recovery_kpi(initialize, "agent")
+    deadline = time.monotonic() + recovery_kpi
+    last_state = "no link information"
+    while time.monotonic() < deadline:
+        try:
+            bssid, ssid = get_backhaul_link_details(initialize, agent, backhaul_iface)
+            last_state = f"bssid={bssid}, ssid={ssid}"
+            if bssid and ssid == expected_ssid:
+                report_logger.print_success(f"PASS: {agent} reconnected: {last_state}")
+                return bssid, ssid
+        except Exception as exc:
+            last_state = f"command temporarily unavailable: {exc}"
+            report_logger.print_info(f"INFO: {agent}: {last_state}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(RETRY_INTERVAL_SECONDS, remaining))
+    report_logger.print_error(f"FAIL: {agent}: Backhaul did not reconnect within {recovery_kpi} seconds. Last link state: {last_state}")
+    return None
+
+def count_eapol_key_frames(pcap_path):
+    """
+    Syntax: count_eapol_key_frames(pcap_path)
+    Description: Count EAPOL-Key frames in a packet capture.
+    Parameters: pcap_path - Path to the local pcap file.
+    Return Value: The number of EAPOL-Key frames.
+    Example: count_eapol_key_frames("capture.pcapng")
+    """
+    count = 0
+    for pkt in rdpcap(pcap_path):
+        if not pkt.haslayer(Ether) or pkt[Ether].type != ETHERTYPE_EAPOL:
+            continue
+        payload = bytes(pkt[Ether].payload)
+        if len(payload) >= 2 and payload[1] == EAPOL_TYPE_KEY:
+            count += 1
+    return count
+
+def verify_eapol_handshake(pcap_path):
+    """
+    Syntax: verify_eapol_handshake(pcap_path)
+    Description: Verify EAPOL authentication activity following reassociation.
+    Parameters: pcap_path - Path to the local pcap file.
+    Return Value: The number of EAPOL-Key frames found.
+    Example: verify_eapol_handshake("capture.pcapng")
+    """
+    frame_count = count_eapol_key_frames(pcap_path)
+    report_logger.print_info(f"INFO: Captured EAPOL-Key frames in {pcap_path}: {frame_count}")
+    if frame_count < 2:
+        report_logger.print_error(f"FAIL: Expected a complete EAPOL authentication exchange after reassociation. Found {frame_count} frame(s).")
+        raise AssertionError(f"Expected a complete EAPOL authentication exchange after reassociation. Found {frame_count} frame(s).")
+    report_logger.print_success(f"PASS: EAPOL authentication exchange found ({frame_count} EAPOL-Key frames)")
+    return frame_count
+
+def get_bssid_owner(initialize, bssid, devices):
+    """
+    Syntax: get_bssid_owner(initialize, bssid, devices)
+    Description: Identify which device owns a BSSID by scanning all wireless interfaces (including MLD link addresses).
+    Parameters: initialize - Testbed interface; bssid - BSSID to resolve; devices - Candidate owner devices.
+    Return Value: The owning device name, or None when no candidate owns the BSSID.
+    Example: get_bssid_owner(initialize, "02:02:21:52:a6:48", ["controller", "extender1"])
+    """
+    for device in devices:
+        try:
+            interfaces = initialize.get_wireless_interfaces_list(device)
+        except Exception as exc:
+            report_logger.print_info(f"INFO: {device}: could not list wireless interfaces: {exc}")
+            continue
+        for interface in interfaces:
+            try:
+                output = initialize.get_iw_dev_interface_info(device, interface)
+            except Exception as exc:
+                report_logger.print_info(f"INFO: {device}: could not read {interface} info: {exc}")
+                continue
+            if re.search(rf"\baddr\s+{re.escape(bssid)}\b", str(output), re.IGNORECASE):
+                return device
+    return None
+
+def verify_bssid_owned_by_controller(initialize, agent, bssid, controller="controller"):
+    """
+    Syntax: verify_bssid_owned_by_controller(initialize, agent, bssid, controller="controller")
+    Description: Verify a connected BSSID belongs to the Controller, not to another Agent (multi-hop).
+    Parameters: initialize - Testbed interface; agent - Agent device name; bssid - Connected BSSID;
+                controller - Controller device name.
+    Return Value: None; raises AssertionError when the BSSID is not a Controller BSS.
+    Example: verify_bssid_owned_by_controller(initialize, "extender1", "02:02:21:52:a6:48")
+    """
+    if get_bssid_owner(initialize, bssid, [controller]):
+        report_logger.print_success(f"PASS: {agent} BSSID {bssid} belongs to {controller}")
+        return
+    other_agents = [device for device in device_utils.get_enabled_extenders(initialize) if device != agent]
+    owner = get_bssid_owner(initialize, bssid, other_agents)
+    report_logger.print_error(f"FAIL: {agent}: BSSID {bssid} does not belong to {controller} (owner: {owner or 'unknown'})")
+    raise AssertionError(f"{agent}: BSSID {bssid} does not belong to {controller} (owner: {owner or 'unknown'})")
