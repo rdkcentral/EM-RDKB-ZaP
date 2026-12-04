@@ -733,3 +733,11 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.remove_file(device, file_path)
+
+    def nmcli_scan(self, device: str, method: str = 'cli') -> str:
+        """
+        Perform an nmcli scan on the specified device.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.nmcli_scan(device)

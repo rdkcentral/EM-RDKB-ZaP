@@ -19,6 +19,7 @@ import re
 import time
 from rdkbmeshzap.common_utils import device_utils, report_logger
 from rdkbmeshzap.common_utils.client_utils import verify_security_mode
+from rdkbmeshzap.common_utils.recovery_utils import recover_device
 import pytest
 
 NMCLI_SCAN_RETRY_LIMIT = 6
@@ -66,10 +67,11 @@ def common_setup(initialize):
             device_bssids,
         )
     finally:
+        report_logger.print_info("INFO: Cleaning up Wi-Fi security test")
         try:
             final_security_mode = initialize.get_security_mode("controller")
         except Exception as error:
-            report_logger.print_error(f"ERROR: Failed to get security mode during cleanup: {error}")
+            report_logger.print_error(f"FAIL: Failed to get security mode during cleanup: {error}")
             raise
         if final_security_mode != current_security_mode:
             report_logger.print_info("INFO: Reverting security mode to initial value")
@@ -77,7 +79,7 @@ def common_setup(initialize):
                 initialize.set_security_mode("controller", current_security_mode)
                 report_logger.print_info(f"INFO: Successfully set security mode to "f"{current_security_mode}")
             except Exception as error:
-                report_logger.print_error(f"ERROR: Failed to revert security mode: {error}")
+                report_logger.print_error(f"FAIL: Failed to revert security mode: {error}")
                 raise
 
 def verify_security_mode_propagation(initialize, device_bssids, expected_security_mode, wifi_client_device,step_index):
@@ -143,7 +145,7 @@ def verify_security_mode_propagation(initialize, device_bssids, expected_securit
     else:
         return None
 
-def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_index):
+def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_index, connect_to_all_bssids = True):
     """
     Syntax: connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_index)
     Description: Connects a WiFi client to the specified BSSID of a device and verifies the connection.
@@ -152,9 +154,13 @@ def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_
         wifi_client_device : Client device name.
         device_bssids : Dictionary containing device BSSIDs organized by radio type.
         step_index : Step index for logging purposes.
-    Return Value: None
+    Return Value:
+        Tuple (connection_status, connected_device)
+        connection_status : Boolean indicating if the connection was successful.
+        connected_device : Name of the device to which the client successfully connected if connect_to_all_bssids is False, otherwise None.
     """
     sub_step_index = 1
+    connected_devices = set()
     report_logger.print_step(f"STEP {step_index}.{sub_step_index}: retrieving ssid and password from controller")
     try:
         ssid = initialize.get_ssid("controller", "2g_ssid_index", 'de')
@@ -162,7 +168,7 @@ def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_
         report_logger.print_info(f"INFO: Retrieved SSID: {ssid} and password from controller")
     except Exception as ERR:
         report_logger.print_error(f"FAIL: Failed to get SSID or password from controller: {ERR}")
-        return
+        return False, connected_devices
     for device, radios in device_bssids.items():
         for radio_type, bssid in radios.items():
             sub_step_index += 1
@@ -170,25 +176,66 @@ def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_
             try:
                 report_logger.print_info(f"INFO: Removing Existing connections for {wifi_client_device}")
                 initialize.remove_all_wifi_connections(wifi_client_device)
+                time.sleep(10)
             except Exception as ERR:
                 report_logger.print_error(f"FAIL: Failed to remove all WiFi connections for {wifi_client_device}: {ERR}")
                 continue
             for attempt in range(1, NMCLI_SCAN_RETRY_LIMIT):
                 try:
+                    # initialize.nmcli_scan(wifi_client_device)
+                    # time.sleep(3)
                     initialize.connect_client_to_ssid(wifi_client_device,ssid,password,bssid)
                     report_logger.print_success(f"PASS: {wifi_client_device} connected to SSID {ssid} of {device} through {radio_type} radio ({bssid})")
+                    connected_devices.add(device)
+                    if not connect_to_all_bssids and "extender" in device:
+                        return True, {device}
                     break
                 except Exception as ERR:
                     if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
                         report_logger.print_info(f"INFO: exception occurred: {ERR}")
                         report_logger.print_info(f"INFO: Connection attempt {attempt} failed for {wifi_client_device}. Retrying({attempt})...")
-                        time.sleep(10)
+                        # initialize.set_client_radio_state(wifi_client_device,0)
+                        # time.sleep(3)
+                        # initialize.set_client_radio_state(wifi_client_device,1)
+                        # time.sleep(60)
                         try:
                             initialize.remove_all_wifi_connections(wifi_client_device)
+                            time.sleep(10)
                         except Exception as ERR:
                             report_logger.print_error(f"FAIL: Failed to remove all WiFi connections for {wifi_client_device}: {ERR}")
                             continue
                     else:
-                        report_logger.print_info(f"INFO: exception occurred: {ERR}")
                         report_logger.print_error(f"FAIL: Failed to connect {wifi_client_device} to SSID {ssid} of {device} through {radio_type} radio ({bssid}) after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {ERR}")
+    if not connected_devices:
+        return False, connected_devices
+    else:
+        return True, connected_devices
+
+def reboot_and_recover_device(initialize, device, recovery_type):
+    """
+    syntax: reboot_and_recover_device(initialize, device)
+    Description: Reboots the specified  device and waits for it to recover.
+    Returns:
+        True if the device successfully rebooted and successfully recovers after reboot, False otherwise.
+    """
+    recovery_result = {}
+    cycle_start = time.monotonic()
+    try:
+        initialize.reboot_device(device,method = "cli")
+        report_logger.print_success(f"PASS: Successfully rebooted the device : {device}")
+    except Exception as e:
+        report_logger.print_error(f"FAIL: Failed to reboot the device : {device}: {e}")
+        return False
+    report_logger.print_info(f"INFO: Waiting for the device {device} to recover")
+    try:
+        recover_status = recover_device(initialize, device, cycle_start, recovery_result, recovery_type)
+    except Exception as e:
+        report_logger.print_error(f"FAIL: Failed to recover the device: {e}")
+        return False
+    if not recover_status:
+        report_logger.print_error(f"FAIL: {device} recovery failed.")
+        return False
+    else:
+        report_logger.print_success(f"PASS: {device} successfully rebooted and recovered after reboot.")
+        return True
 
