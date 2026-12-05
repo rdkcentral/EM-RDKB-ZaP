@@ -18,6 +18,7 @@
 import time
 
 from rdkbmeshzap.common_utils import device_utils, report_logger
+from rdkbmeshzap.common_utils.device_utils import *
 from rdkbmeshzap.common_utils.scale_validation_utils import *
 
 def test_em_scale_configuration_propagation_stability(initialize):
@@ -44,7 +45,7 @@ def test_em_scale_configuration_propagation_stability(initialize):
         for parameter_index, parameter in enumerate(CONFIGURATION_PARAMETERS, start=1):
             try:
                 report_logger.print_step(f"STEP 2.{parameter_index}.1: Getting {parameter} from controller")
-                controller_value = get_scale_configuration_parameter(initialize, "controller", parameter)
+                controller_value = get_configuration_parameter(initialize, "controller", parameter)
                 originals[parameter] = controller_value
                 report_logger.print_step(f"STEP 2.{parameter_index}.2: Checking {parameter} on extenders {sorted(agents)}")
                 mismatches, observed = get_scale_configuration_mismatches(initialize, agents, parameter, controller_value)
@@ -75,9 +76,9 @@ def test_em_scale_configuration_propagation_stability(initialize):
             for parameter_index, parameter in enumerate(CONFIGURATION_PARAMETERS, start=1):
                 try:
                     report_logger.print_step(f"STEP 3.2.{parameter_index}: Setting controller {parameter} from {current_values[parameter]}")
-                    target_value = set_controller_scale_configuration_parameter(initialize, parameter, current_values[parameter])
+                    target_value = set_controller_configuration_parameter(initialize, parameter, current_values[parameter])
                     report_logger.print_step(f"STEP 3.3.{parameter_index}: Checking controller {parameter} update")
-                    controller_updated, controller_value = (wait_for_controller_scale_configuration_update(initialize, parameter, target_value))
+                    controller_updated, controller_value = (wait_for_controller_configuration_update(initialize, parameter, target_value))
                     if not controller_updated:
                         report_logger.print_error(f"FAIL: Controller {parameter} update failed: expected={target_value}, observed={controller_value}")
                         cycle_failed = True
@@ -89,7 +90,7 @@ def test_em_scale_configuration_propagation_stability(initialize):
                     cycle_failed = True
             for parameter_index, (parameter, target_value) in enumerate(cycle_values.items(), start=1):
                 report_logger.print_step(f"STEP 3.4.{parameter_index}: Checking {parameter} propagation on extenders {sorted(agents)}")
-                propagated, observed = wait_for_scale_configuration_propagation(initialize, agents, parameter, target_value)
+                propagated, observed = wait_for_configuration_propagation(initialize, agents, parameter, target_value)
                 if not propagated:
                     report_logger.print_error(f"FAIL: {parameter} did not propagate to all extenders: {observed}")
                     cycle_failed = True
@@ -109,18 +110,18 @@ def test_em_scale_configuration_propagation_stability(initialize):
             reversed(list(originals.items())), start=1):
             try:
                 report_logger.print_step(f"STEP 4.{parameter_index}.1: Restoring controller {parameter} to {original_value}")
-                restore_controller_scale_configuration_parameter(
+                restore_controller_configuration_parameter(
                     initialize, parameter, original_value)
                 report_logger.print_step(f"STEP 4.{parameter_index}.2: Checking restored {parameter} on controller")
                 controller_restored, restored_controller_value = (
-                    wait_for_controller_scale_configuration_update(
+                    wait_for_controller_configuration_update(
                         initialize, parameter, original_value))
                 if controller_restored:
                     report_logger.print_success(f"PASS: Controller {parameter} restored to {restored_controller_value}")
                 else:
                     report_logger.print_error(f"FAIL: Controller {parameter} restoration mismatch: expected={original_value}, observed={restored_controller_value}")
                 report_logger.print_step(f"STEP 4.{parameter_index}.3: Checking restored {parameter} propagation on extenders {sorted(agents)}")
-                restored, observed = wait_for_scale_configuration_propagation(initialize, agents, parameter, original_value)
+                restored, observed = wait_for_configuration_propagation(initialize, agents, parameter, original_value)
                 if restored:
                     report_logger.print_success(f"PASS: Restored {parameter} across all extenders")
                 else:

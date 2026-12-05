@@ -205,6 +205,36 @@ class FeatureInterfaceGUI(DatabaseModule,
         time.sleep(3)
         return result
 
+    def set_2g_radio_state(self, device: str, enable: bool) -> bool:
+        """
+        To set the 2.4 GHz radio state in the GUI Application
+        """
+        return self.set_radio_state(device, "2g", enable)
+
+    def set_5g_radio_state(self, device: str, enable: bool) -> bool:
+        """
+        To set the 5 GHz radio state in the GUI Application
+        """
+        return self.set_radio_state(device, "5g", enable)
+
+    def set_6g_radio_state(self, device: str, enable: bool) -> bool:
+        """
+        To set the 6 GHz radio state in the GUI Application
+        """
+        return self.set_radio_state(device, "6g", enable)
+
+    def set_radio_state(self, device: str, band: str, enable: bool) -> bool:
+        """
+        To set the radio state for the specified band in the GUI Application
+        """
+        zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
+        time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
+        return self.ui_obj.ui_set_radio_state(band, enable)
+
     def get_fronthaul_password(self,
             device: str) -> str:
         """
