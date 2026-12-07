@@ -161,6 +161,7 @@ def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_
     """
     sub_step_index = 1
     connected_devices = set()
+    connected_bssids = dict()
     report_logger.print_step(f"STEP {step_index}.{sub_step_index}: retrieving ssid and password from controller")
     try:
         ssid = initialize.get_ssid("controller", "2g_ssid_index", 'de')
@@ -182,22 +183,14 @@ def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_
                 continue
             for attempt in range(1, NMCLI_SCAN_RETRY_LIMIT):
                 try:
-                    # initialize.nmcli_scan(wifi_client_device)
-                    # time.sleep(3)
                     initialize.connect_client_to_ssid(wifi_client_device,ssid,password,bssid)
                     report_logger.print_success(f"PASS: {wifi_client_device} connected to SSID {ssid} of {device} through {radio_type} radio ({bssid})")
-                    connected_devices.add(device)
-                    if not connect_to_all_bssids and "extender" in device:
-                        return True, {device}
+                    connected_bssids.setdefault(device, []).append(bssid)
                     break
                 except Exception as ERR:
                     if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
                         report_logger.print_info(f"INFO: exception occurred: {ERR}")
                         report_logger.print_info(f"INFO: Connection attempt {attempt} failed for {wifi_client_device}. Retrying({attempt})...")
-                        # initialize.set_client_radio_state(wifi_client_device,0)
-                        # time.sleep(3)
-                        # initialize.set_client_radio_state(wifi_client_device,1)
-                        # time.sleep(60)
                         try:
                             initialize.remove_all_wifi_connections(wifi_client_device)
                             time.sleep(10)
@@ -206,6 +199,14 @@ def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_
                             continue
                     else:
                         report_logger.print_error(f"FAIL: Failed to connect {wifi_client_device} to SSID {ssid} of {device} through {radio_type} radio ({bssid}) after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {ERR}")
+        successful_connections = len(connected_bssids.get(device, []))
+        if not connect_to_all_bssids and "extender" in device and successful_connections == len(radios):
+            return True, {device}
+        if successful_connections == len(radios):
+            connected_devices.add(device)
+    
+    if not connect_to_all_bssids:
+        return False, connected_devices
     if not connected_devices:
         return False, connected_devices
     else:
@@ -227,12 +228,13 @@ def reboot_and_recover_device(initialize, device, recovery_type):
         report_logger.print_error(f"FAIL: Failed to reboot the device : {device}: {e}")
         return False
     report_logger.print_info(f"INFO: Waiting for the device {device} to recover")
+    time.sleep(3)
     try:
         recover_status = recover_device(initialize, device, cycle_start, recovery_result, recovery_type)
     except Exception as e:
         report_logger.print_error(f"FAIL: Failed to recover the device: {e}")
         return False
-    if not recover_status:
+    if isinstance(recover_status, Exception) or not recover_status:
         report_logger.print_error(f"FAIL: {device} recovery failed.")
         return False
     else:

@@ -51,7 +51,7 @@ def test_wifi_security_wpa3_personal_controller_reboot(initialize, common_setup)
                 report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
         step_index += 1
-        report_logger.print_step(f"STEP {step_index}: Verifying security mode controller reboot for WPA3 Personal security")
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation for WPA3 Personal security")
         for device in device_bssids.keys():
             if "controller" in device:
                 verified_bssid = verify_security_mode_propagation(initialize, {device:device_bssids[device]}, security_mode_to_verify, wifi_client_device, step_index)
@@ -82,9 +82,6 @@ def test_wifi_security_wpa3_personal_controller_reboot(initialize, common_setup)
         report_logger.print_step(f"STEP {step_index}: connecting Wi-Fi client to controller after reboot")
         connection_status, connected_devices = connect_client_to_bssid(initialize, wifi_client_device, {"controller": device_bssids["controller"]}, step_index)
         if not connection_status:
-            return
-        else:
-            report_logger.print_success(f"PASS: Wi-Fi client successfully connected to controller after reboot.")
             return
     finally:
         report_logger.print_test("Exiting test_wifi_security_wpa3_personal_controller_reboot")

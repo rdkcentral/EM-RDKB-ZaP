@@ -87,7 +87,7 @@ def test_wifi_security_wpa2_personal_agent_reboot(initialize, common_setup):
                         report_logger.print_success(f"PASS: Wi-Fi client successfully connected to {extender_device} after reboot.")
                         return
             else:
-                report_logger.print_info(f"INFO: not able to connect any extender device, cannot run reboot test")
+                report_logger.print_error(f"FAIL: not able to connect any extender device, cannot run reboot test")
                 return
     finally:
         report_logger.print_test("Exiting test_wifi_security_wpa2_personal_agent_reboot")
