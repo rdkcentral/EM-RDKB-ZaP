@@ -241,6 +241,15 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.get_fronthaul_credentials(device)
 
+    def set_fronthaul_password(self, device: str, password: str,
+                               method: str = 'gui') -> None:
+        """
+        Set the fronthaul passphrase through the selected interface.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        iface_obj.set_fronthaul_password(device, password)
+
     def get_fronthaul_bssids(self, device: str,
                              method: str = 'cli') -> list:
         """

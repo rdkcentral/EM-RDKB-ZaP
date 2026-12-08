@@ -248,6 +248,21 @@ class FeatureInterfaceGUI(DatabaseModule,
         time.sleep(3)
         return self.ui_obj.ui_get_input_value("Fronthaul", "#profile-passphrase")
 
+    def set_fronthaul_password(self, device: str, password: str) -> None:
+        """
+        Set the fronthaul password in the GUI Application.
+        """
+        zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
+        time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
+        self.ui_obj.ui_update_input_and_save(
+            "Fronthaul", "#profile-passphrase", password
+        )
+        time.sleep(3)
+
     def get_security_mode(self,device: str) -> str:
         """
         To get the security mode of the fronthaul network
