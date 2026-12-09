@@ -2,7 +2,7 @@
 
 ## Objective
 
-Verify that the AP Capability Report sent by each Extender contains one AP Basic Radio Capabilities TLV for every radio the Extender reports in the DataElements, and that the count matches `RadioNumberOfEntries`. 
+Verify that the AP Capability Report sent by each Extender contains one AP Basic Radio Capabilities TLV for every radio the Extender reports in the DataElements, and that the count matches `RadioNumberOfEntries`.
 
 ## Test Type
 
@@ -24,7 +24,7 @@ Verify that the AP Capability Report sent by each Extender contains one AP Basic
 ## Pre-Requisites
 
 1. Controller and all Extenders are onboarded with active EasyMesh backhaul connections.
-2. EasyMesh and IEEE 1905 services are running 
+2. EasyMesh and IEEE 1905 services are running.
 3. DataElements is accessible via rbuscli on the Controller.
 4. Packet capture is available on the Controller.
 
@@ -60,7 +60,7 @@ Verify that the AP Capability Report sent by each Extender contains one AP Basic
 
 ## Objective
 
-Verify that the AP Capability Report sent by each Extender that has a 2.4 GHz radio contains an HT Capabilities TLV whose RUID matches that 2.4 GHz radio. 
+Verify that the AP Capability Report sent by each Extender that has a 2.4 GHz radio contains an HT Capabilities TLV whose RUID matches that 2.4 GHz radio.
 
 ## Test Type
 
@@ -82,9 +82,10 @@ Verify that the AP Capability Report sent by each Extender that has a 2.4 GHz ra
 ## Pre-Requisites
 
 1. Controller and all Extenders are onboarded with active EasyMesh backhaul connections.
-2. EasyMesh and IEEE 1905 services are running and DataElements is accessible via rbuscli on the Controller.
-3. Packet capture is available on the Controller.
-4. At least one Extender has a 2.4 GHz radio.
+2. EasyMesh and IEEE 1905 services are running.
+3. DataElements is accessible via rbuscli on the Controller.
+4. Packet capture is available on the Controller.
+5. At least one Extender has a 2.4 GHz radio.
 
 ---
 
@@ -95,6 +96,7 @@ Verify that the AP Capability Report sent by each Extender that has a 2.4 GHz ra
 | IEEE 1905 Messages Validated | AP Capability Query, AP Capability Report |
 | IEEE 1905 TLVs Validated | HT Capabilities TLV |
 | DataElements | `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.ID` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.CurrentOperatingClassProfile.1.Class` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.CurrentOperatingClassProfile.1.Channel` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.Capabilities.HTCapabilities` |
+| Radio Band | A radio is 6 GHz if its class is 131-137, otherwise 2.4 GHz if its channel is 1-14, otherwise 5 GHz if its channel is 36-177 |
 | HT Capability Encoding | The decoded `HTCapabilities` is expected to be one byte that matches the HT capability byte of the IEEE 1905 HT Capabilities TLV |
 | Network Topology | Controller and all Extenders in an active EasyMesh Hybrid topology |
 
@@ -142,9 +144,10 @@ Verify that the AP Capability Report sent by each Extender that has a 5 GHz radi
 ## Pre-Requisites
 
 1. Controller and all Extenders are onboarded with active EasyMesh backhaul connections.
-2. EasyMesh and IEEE 1905 services are running and DataElements is accessible via rbuscli on the Controller.
-3. Packet capture is available on the Controller.
-4. At least one Extender has a 5 GHz radio.
+2. EasyMesh and IEEE 1905 services are running.
+3. DataElements is accessible via rbuscli on the Controller.
+4. Packet capture is available on the Controller.
+5. At least one Extender has a 5 GHz radio.
 
 ---
 
@@ -155,6 +158,7 @@ Verify that the AP Capability Report sent by each Extender that has a 5 GHz radi
 | IEEE 1905 Messages Validated | AP Capability Query, AP Capability Report |
 | IEEE 1905 TLVs Validated | HT Capabilities TLV |
 | DataElements | `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.ID` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.CurrentOperatingClassProfile.1.Class` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.CurrentOperatingClassProfile.1.Channel` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.Capabilities.HTCapabilities` |
+| Radio Band | A radio is 6 GHz if its class is 131-137, otherwise 2.4 GHz if its channel is 1-14, otherwise 5 GHz if its channel is 36-177 |
 | HT Capability Encoding | The decoded `HTCapabilities` is expected to be one byte that matches the HT capability byte of the IEEE 1905 HT Capabilities TLV |
 | Network Topology | Controller and all Extenders in an active EasyMesh Hybrid topology |
 
@@ -202,9 +206,10 @@ Verify that the AP Capability Report sent by each Extender contains one VHT Capa
 ## Pre-Requisites
 
 1. Controller and all Extenders are onboarded with active EasyMesh backhaul connections.
-2. EasyMesh and IEEE 1905 services are running and DataElements is accessible via rbuscli on the Controller.
-3. Packet capture is available on the Controller.
-4. At least one Extender has a VHT capable 5 GHz radio.
+2. EasyMesh and IEEE 1905 services are running.
+3. DataElements is accessible via rbuscli on the Controller.
+4. Packet capture is available on the Controller.
+5. At least one Extender has a VHT capable 5 GHz radio.
 
 ---
 
@@ -215,7 +220,8 @@ Verify that the AP Capability Report sent by each Extender contains one VHT Capa
 | IEEE 1905 Messages Validated | AP Capability Query, AP Capability Report |
 | IEEE 1905 TLVs Validated | VHT Capabilities TLV |
 | DataElements | `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.ID` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.CurrentOperatingClassProfile.1.Class` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.CurrentOperatingClassProfile.1.Channel` <br> `Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.Capabilities.VHTCapabilities` |
-| VHT Capable Radio | A 5 GHz radio whose `VHTCapabilities` is not the placeholder `ff ff ff ff 00 00` (returned by radios without VHT). This placeholder was observed on the current platform and is not specification-defined, so the classification rule may need verification on other platforms |
+| Radio Band | A radio is 6 GHz if its class is 131-137, otherwise 2.4 GHz if its channel is 1-14, otherwise 5 GHz if its channel is 36-177 |
+| VHT Capable Radio | A 5 GHz radio that supports VHT |
 | Network Topology | Controller and all Extenders in an active EasyMesh Hybrid topology |
 
 ---
@@ -225,7 +231,7 @@ Verify that the AP Capability Report sent by each Extender contains one VHT Capa
 | Step Number | Controller | Extenders | Expected Result |
 |-------------|------------|-----------|-----------------|
 | 1 | Get the enabled Extenders and record the AL-MAC of each. | N/A | The enabled Extenders are listed and the AL-MAC of each is recorded. |
-| 2 | Read the Radio ID and `VHTCapabilities` of each Extender 5 GHz radio from the Controller DataElements and select the VHT capable radios (`VHTCapabilities` is not `ff ff ff ff 00 00`). | N/A | The Radio ID and a `VHTCapabilities` other than the placeholder are obtained for each VHT capable 5 GHz radio of each tested Extender. |
+| 2 | Read the Radio ID and `VHTCapabilities` of each Extender 5 GHz radio from the Controller DataElements and select the VHT capable radios. | N/A | The Radio ID and `VHTCapabilities` are obtained for each VHT capable 5 GHz radio of each tested Extender. |
 | 3 | Start IEEE 1905 packet capture (`ether proto 0x893a`). | N/A | Packet capture starts successfully before the trigger. |
 | 4 | N/A | Trigger each Extender. | The trigger is applied to each tested Extender. |
 | 5 | Wait until each tested Extender is back in the Network Topology. | N/A | Each tested Extender returns to the topology and an AP Capability Query is sent to it by the Controller. |
@@ -262,9 +268,10 @@ Verify that each Extender with an active Wi-Fi backhaul answers a Backhaul STA C
 ## Pre-Requisites
 
 1. Controller and all Extenders are onboarded with active EasyMesh backhaul connections.
-2. EasyMesh and IEEE 1905 services are running and DataElements is accessible via rbuscli on the Controller.
-3. Packet capture is available on the Controller.
-4. At least one Extender has an active Wi-Fi backhaul connection.
+2. EasyMesh and IEEE 1905 services are running.
+3. DataElements is accessible via rbuscli on the Controller.
+4. Packet capture is available on the Controller.
+5. At least one Extender has an active Wi-Fi backhaul connection.
 
 ---
 
@@ -283,13 +290,14 @@ Verify that each Extender with an active Wi-Fi backhaul answers a Backhaul STA C
 
 | Step Number | Controller | Extenders | Expected Result |
 |-------------|------------|-----------|-----------------|
-| 1 | Get the enabled Extenders and record the AL-MAC of each. | On each Extender, verify the wireless backhaul is connected on its backhaul interface, and that the Controller AL MAC is learned on that wireless backhaul port. | The enabled Extenders are listed, the AL-MAC of each is recorded and each tested Extender is connected over Wi-Fi backhaul with a valid BSSID and the Controller backhaul SSID, and the Controller AL MAC is learned on the wireless backhaul port. |
-| 2 | Read all the radio IDs of the Extender from the Controller DataElements. | N/A | The radio IDs of each tested Extender are obtained. |
-| 3 | Start IEEE 1905 packet capture (`ether proto 0x893a`). | N/A | Packet capture starts successfully before the trigger. |
-| 4 | N/A | Trigger each Extender. | The trigger is applied to each tested Extender. |
-| 5 | Wait until each tested Extender is back in the Network Topology. | N/A | Each tested Extender returns to the topology and a Backhaul STA Capability Query is sent to it by the Controller. |
-| 6 | Stop and collect the packet capture, then reassemble the captured packets. | N/A | The capture is collected and decoded successfully. |
-| 7 | Find the Backhaul STA Capability Query sent to each Extender and the Backhaul STA Capability Report with the same MID. | Verify the Report is sent from the Extender AL-MAC to the Controller. | Each tested Extender has one Query from the Controller and a Report with the same MID from the Extender AL-MAC to the Controller. |
-| 8 | Verify the radio ID in the matched Report against the recorded radio IDs of the same Extender. | N/A | The reported radio ID is one of the radio IDs of the same Extender. |
+| 1 | Get the enabled Extenders and record the AL-MAC of each. | N/A | The enabled Extenders are listed and the AL-MAC of each is recorded. |
+| 2 | N/A | Verify the Wi-Fi backhaul of each Extender is connected and the Controller AL MAC is learned on the wireless backhaul port. | Each tested Extender has an active Wi-Fi backhaul and learns the Controller AL MAC on the wireless backhaul port. |
+| 3 | Read all the radio IDs of the Extender from the Controller DataElements. | N/A | The radio IDs of each tested Extender are obtained. |
+| 4 | Start IEEE 1905 packet capture (`ether proto 0x893a`). | N/A | Packet capture starts successfully before the trigger. |
+| 5 | N/A | Trigger each Extender. | The trigger is applied to each tested Extender. |
+| 6 | Wait until each tested Extender is back in the Network Topology. | N/A | Each tested Extender returns to the topology and a Backhaul STA Capability Query is sent to it by the Controller. |
+| 7 | Stop and collect the packet capture, then reassemble the captured packets. | N/A | The capture is collected and decoded successfully. |
+| 8 | Find the Backhaul STA Capability Query sent to each Extender and the Backhaul STA Capability Report with the same MID. | Verify the Report is sent from the Extender AL-MAC to the Controller. | Each tested Extender has one Query from the Controller and a Report with the same MID from the Extender AL-MAC to the Controller. |
+| 9 | Verify the radio ID in the matched Report against the recorded radio IDs of the same Extender. | N/A | The reported radio ID is one of the radio IDs of the same Extender. |
 
 ---
