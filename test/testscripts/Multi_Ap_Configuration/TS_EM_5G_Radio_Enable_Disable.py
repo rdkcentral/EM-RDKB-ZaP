@@ -5,7 +5,7 @@
 # http://www.apache.org/licenses/LICENSE-2.0
 
 import time
-from multi_ap_configuration_utils import validate_agent_traffic
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import validate_agent_traffic
 from packet_analyzer.ieee1905_utils import MSG_TYPE_AP_AUTOCONFIGURATION_RENEW
 from rdkbmeshzap.common_utils import device_utils, report_logger
 
@@ -26,7 +26,9 @@ def test_em_5g_radio_enable_disable(initialize):
         report_logger.print_step("STEP 2: Verify baseline radio state on Controller and Extenders")
         baseline_states = {}
         for device in devices:
-            baseline_states[device] = device_utils.get_radio_state(initialize, device, "radio_5")
+            baseline_states[device] = initialize.get_radio_state(
+                device, "radio_5", method="cli"
+            )
             if not baseline_states[device]:
                 report_logger.print_error(f"FAIL: Baseline 5 GHz radio is not enabled on {device}")
         if not all(baseline_states.values()):
@@ -49,7 +51,9 @@ def test_em_5g_radio_enable_disable(initialize):
         time.sleep(10)
         device_states = {}
         for device in devices:
-            device_states[device] = device_utils.get_radio_state(initialize, device, "radio_5")
+            device_states[device] = initialize.get_radio_state(
+                device, "radio_5", method="cli"
+            )
             if device_states[device]:
                 report_logger.print_error(f"FAIL: 5 GHz disabled state did not propagate to {device}")
             elif device == "controller":
@@ -94,7 +98,9 @@ def test_em_5g_radio_enable_disable(initialize):
                         time.sleep(10)
                         device_states = {}
                         for device in devices:
-                            device_states[device] = device_utils.get_radio_state(initialize, device, "radio_5")
+                            device_states[device] = initialize.get_radio_state(
+                                device, "radio_5", method="cli"
+                            )
                             if device_states[device]:
                                 if device == "controller":
                                     report_logger.print_success("PASS: Controller reports the 5 GHz radio is enabled after restoration")

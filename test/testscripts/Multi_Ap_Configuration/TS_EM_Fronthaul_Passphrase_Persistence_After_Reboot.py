@@ -18,7 +18,7 @@
 import time
 
 from rdkbmeshzap.common_utils import client_utils, device_utils, recovery_utils, report_logger
-from multi_ap_configuration_utils import get_random_password
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import get_random_password
 
 
 def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):

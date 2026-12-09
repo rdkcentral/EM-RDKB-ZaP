@@ -17,8 +17,7 @@
 
 import time
 from rdkbmeshzap.common_utils import client_utils, device_utils, report_logger
-from multi_ap_configuration_utils import *
-
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
 
 def test_em_fronthaul_profile_enable_disable(initialize):
     """Verify the fronthaul MLD state, restored links, and client connectivity."""

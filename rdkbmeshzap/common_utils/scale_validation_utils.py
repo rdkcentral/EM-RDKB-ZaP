@@ -20,10 +20,16 @@ import time
 import uuid
 
 from rdkbmeshzap.common_utils import device_utils, report_logger
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
+    CONFIGURATION_PARAMETERS,
+    get_configuration_mismatches,
+    get_configuration_parameter,
+    restore_controller_configuration_parameter,
+    set_controller_configuration_parameter,
+    wait_for_configuration_propagation,
+    wait_for_controller_configuration_update,
+)
 from rdkbmeshzap.common_utils.link_stability_utils import POLL_INTERVAL_SEC, TEST_DURATION_SEC, parse_iperf_throughput
-
-# Configuration values cycled by the scale propagation tests.
-CONFIGURATION_PARAMETERS = ("ssid", "channel_2_4", "channel_5", "channel_6")
 
 # Time between scale setup stabilization checks.
 STABILIZATION_POLL_INTERVAL_SEC = 30
@@ -51,7 +57,9 @@ CONTROLLER_DEVICE = "controller"
 
 def get_scale_configuration_mismatches(initialize, agents: list, parameter: str, expected_value):
     """Compare the expected Controller value with scale-agent values."""
-    return device_utils.get_configuration_mismatches(initialize, agents, parameter, expected_value)
+    return get_configuration_mismatches(
+        initialize, agents, parameter, expected_value
+    )
 
 
 def get_enabled_scale_setup(initialize, scale: str | None = None) -> dict:

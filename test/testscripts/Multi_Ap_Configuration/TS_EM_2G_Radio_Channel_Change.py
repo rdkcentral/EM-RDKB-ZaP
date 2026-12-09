@@ -5,14 +5,16 @@
 # http://www.apache.org/licenses/LICENSE-2.0
 
 import time
-from multi_ap_configuration_utils import *
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
 from packet_analyzer.ieee1905_utils import *
 import rdkbmeshzap.common_utils.device_utils as device_utils
 from rdkbmeshzap.common_utils import *
 from rdkbmeshzap.common_utils.device_utils import *
 
 def test_em_2g_radio_channel_change(initialize):
-    """Change the Controller's 2.4 GHz channel and verify Extender propagation."""
+    """
+    Change the Controller's 2.4 GHz channel and verify Extender propagation.
+    """
     report_logger.print_test("Entering test_em_2g_radio_channel_change")
     capture_started = False
     capture_filename = None
