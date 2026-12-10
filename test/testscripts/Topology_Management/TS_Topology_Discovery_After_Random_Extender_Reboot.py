@@ -79,6 +79,7 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
 
         # Reboot the selected Extender before starting the Controller capture.
         report_logger.print_step(f"STEP 3: Reboot selected Extender {selected_extender}")
+        pre_reboot_boot_id = initialize.get_device_boot_id(selected_extender, method="cli")
         recovery_started_at = time.monotonic()
         try:
             initialize.reboot_device(selected_extender, method="cli")
@@ -104,6 +105,7 @@ def test_topology_discovery_after_random_extender_reboot(initialize):
                 "started_at": recovery_started_at,
                 "results": recovery_results,
                 "recovery_type": "agent",
+                "pre_reboot_boot_id": pre_reboot_boot_id,
             },
             name=f"recover-{selected_extender}",
         )

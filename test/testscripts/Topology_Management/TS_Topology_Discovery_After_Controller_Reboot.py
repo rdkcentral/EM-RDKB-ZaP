@@ -51,6 +51,7 @@ def test_topology_discovery_after_controller_reboot(initialize):
 
         # Share the reboot timestamp across Controller and Extender recovery checks.
         report_logger.print_step("STEP 3: Reboot the Controller")
+        pre_reboot_boot_id = initialize.get_device_boot_id("controller", method="cli")
         reboot_started_at = time.monotonic()
         try:
             initialize.reboot_device("controller", method="cli")
@@ -65,7 +66,7 @@ def test_topology_discovery_after_controller_reboot(initialize):
         report_logger.print_step("STEP 4: Recover the Controller after reboot")
         recovery_results = {}
         try:
-            recovery_utils.recover_device(initialize, "controller", reboot_started_at, recovery_results)
+            recovery_utils.recover_device(initialize, "controller", reboot_started_at, recovery_results, pre_reboot_boot_id=pre_reboot_boot_id)
         except Exception as error:
             report_logger.print_error(f"FAIL: Controller recovery failed: {error}")
             return

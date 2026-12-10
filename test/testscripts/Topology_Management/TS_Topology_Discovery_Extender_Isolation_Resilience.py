@@ -49,13 +49,15 @@ def test_topology_discovery_extender_isolation_resilience(initialize):
         # Select a leaf Extender so its isolation does not intentionally disconnect any child Extenders.
         report_logger.print_step("STEP 2: Select a leaf Extender for isolation")
         topology_devices = ["controller", *extenders]
+        parent_extenders = set()
         try:
-            parent_extenders = {
-                parent
-                for extender in extenders
-                for parent, _ in [device_utils.get_extender_parent_device(initialize, extender, topology_devices)]
-                if parent in extenders
-            }
+            for extender in extenders:
+                parent, _ = device_utils.get_extender_parent_device(initialize, extender, topology_devices)
+                if not parent or parent not in topology_devices:
+                    report_logger.print_error(f"FAIL: Could not identify a valid parent for {extender}")
+                    return
+                if parent in extenders:
+                    parent_extenders.add(parent)
         except Exception as error:
             report_logger.print_error(f"FAIL: Could not determine Extender topology: {error}")
             return

@@ -41,6 +41,10 @@ def test_topology_discovery_after_extender_reboots(initialize):
 
         # Start the shared recovery timer and reboot all enabled Extenders concurrently.
         report_logger.print_step("STEP 2: Reboot all enabled Extenders concurrently")
+        pre_reboot_boot_ids = {
+            extender: initialize.get_device_boot_id(extender, method="cli")
+            for extender in extenders
+        }
         reboot_started_at = time.monotonic()
         reboot_errors = {}
         with ThreadPoolExecutor(max_workers=len(extenders)) as executor:
@@ -73,6 +77,7 @@ def test_topology_discovery_after_extender_reboots(initialize):
                     reboot_started_at,
                     recovery_results,
                     recovery_type="agent",
+                    pre_reboot_boot_id=pre_reboot_boot_ids[extender],
                 )
                 for extender in extenders
                 if extender not in reboot_errors
