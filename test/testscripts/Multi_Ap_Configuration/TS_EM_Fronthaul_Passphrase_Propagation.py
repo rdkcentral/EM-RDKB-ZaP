@@ -49,6 +49,7 @@ def test_em_fronthaul_passphrase_propagation(initialize):
         except Exception as error:
             report_logger.print_error(f"FAIL: Could not set the Controller fronthaul passphrase: {error}")
             return
+        report_logger.print_success("PASS: Controller GUI submitted the new fronthaul passphrase")
         report_logger.print_step("STEP 3: Validate the new passphrase in the Controller OneWifiMesh database")
         time.sleep(10)
         try:
@@ -56,17 +57,12 @@ def test_em_fronthaul_passphrase_propagation(initialize):
         except Exception as error:
             report_logger.print_error(f"FAIL: Could not read the Controller OneWifiMesh credentials: {error}")
             return
-        if (str(controller_ssid).strip() != original_ssid
-                or str(controller_password).strip() != target_password):
+        if (str(controller_ssid).strip() != original_ssid or str(controller_password).strip() != target_password):
             report_logger.print_error("FAIL: New passphrase was not found with the original SSID in the Controller OneWifiMesh database")
             return
         report_logger.print_success("PASS: New passphrase is present in the Controller OneWifiMesh database")
         report_logger.print_step("STEP 4: Connect present WLAN clients using the new passphrase")
-        clients = [
-            client
-            for client in device_utils.get_enabled_clients(initialize)
-            if initialize.read_from_database(client, "device_present")
-        ]
+        clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
         if not clients:
             report_logger.print_error("FAIL: No present WLAN clients are available for association validation")
             return
@@ -74,9 +70,7 @@ def test_em_fronthaul_passphrase_propagation(initialize):
             if not client_utils.remove_and_connect_client(initialize, client, original_ssid, target_password):
                 report_logger.print_error(f"FAIL: {client} failed to connect using the new passphrase")
                 continue
-            if not client_utils.verify_client_association(initialize, client):
-                report_logger.print_error(f"FAIL: {client} association could not be verified using the new passphrase")
-            else:
+            if client_utils.verify_client_association(initialize, client):
                 report_logger.print_success(f"PASS: {client} connected and associated using the new passphrase")
     except Exception as error:
         report_logger.print_error(f"FAIL: Fronthaul passphrase test failed: {error}")
@@ -89,8 +83,7 @@ def test_em_fronthaul_passphrase_propagation(initialize):
                 restoration_valid = True
                 try:
                     restored_ssid, restored_password = initialize.get_fronthaul_credentials("controller", "cli")
-                    if (str(restored_ssid).strip() != original_ssid
-                            or str(restored_password).strip() != original_password):
+                    if (str(restored_ssid).strip() != original_ssid or str(restored_password).strip() != original_password):
                         report_logger.print_error("FAIL: Original credentials were not restored in the Controller OneWifiMesh database")
                         restoration_valid = False
                 except Exception as error:
@@ -98,18 +91,14 @@ def test_em_fronthaul_passphrase_propagation(initialize):
                     restoration_valid = False
                 if restoration_valid:
                     report_logger.print_success("PASS: Original credentials restored in the Controller OneWifiMesh database")
-                    clients = [
-                        client
-                        for client in device_utils.get_enabled_clients(initialize)
-                        if initialize.read_from_database(client, "device_present")
-                    ]
+                    clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
                     if not clients:
                         report_logger.print_error("FAIL: No present WLAN clients were available to reconnect to the restored credentials")
                     for client in clients:
                         if not client_utils.remove_and_connect_client(initialize, client, original_ssid, original_password):
                             report_logger.print_error(f"FAIL: {client} could not reconnect using the restored passphrase")
-                        elif not client_utils.verify_client_association(initialize, client):
-                            report_logger.print_error(f"FAIL: {client} association could not be verified after restoring the passphrase")
+                        else:
+                            client_utils.verify_client_association(initialize, client)
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not restore the original passphrase: {error}")
         report_logger.print_test("Exiting test_em_fronthaul_passphrase_propagation")

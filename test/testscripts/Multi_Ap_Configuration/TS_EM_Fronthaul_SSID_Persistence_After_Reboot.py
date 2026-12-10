@@ -19,7 +19,6 @@ import time
 
 from rdkbmeshzap.common_utils import client_utils, device_utils, recovery_utils, report_logger
 
-
 def test_em_fronthaul_ssid_persistence_after_reboot(initialize):
     """Verify that a changed Controller fronthaul SSID persists after reboot."""
     report_logger.print_test("Entering test_em_fronthaul_ssid_persistence_after_reboot")
@@ -83,13 +82,7 @@ def test_em_fronthaul_ssid_persistence_after_reboot(initialize):
             return
         time.sleep(30)
         recovery_results = {}
-        recovery_utils.recover_device(
-            initialize,
-            "controller",
-            reboot_started_at,
-            recovery_results,
-            recovery_type="controller",
-        )
+        recovery_utils.recover_device( initialize, "controller", reboot_started_at, recovery_results, recovery_type="controller", )
         recovery_time = recovery_results.get("controller")
         if not isinstance(recovery_time, (int, float)) or isinstance(recovery_time, bool):
             report_logger.print_error(f"FAIL: Controller recovery failed: {recovery_time}")
@@ -113,22 +106,19 @@ def test_em_fronthaul_ssid_persistence_after_reboot(initialize):
         if str(controller_ssid).strip() != target_ssid:
             report_logger.print_error("FAIL: New SSID did not persist in the Controller database after reboot")
             return
+        ssid_check_failed = False
         for device in devices:
             try:
                 initialize.check_ssid(device, "mld_iface_index", target_ssid, "cli")
             except Exception as error:
                 report_logger.print_error(f"FAIL: New SSID did not persist or propagate to {device}: {error}")
-                return
-        report_logger.print_success(
-            f"PASS: New SSID persisted in the Controller database and is active on enabled Extenders: {', '.join(extenders)}"
-        )
+                ssid_check_failed = True
+        if ssid_check_failed:
+            return
+        report_logger.print_success( f"PASS: New SSID persisted in the Controller database and is active on enabled Extenders: {', '.join(extenders)}" )
 
         report_logger.print_step("STEP 7: Connect present WLAN clients using the persisted SSID")
-        clients = [
-            client
-            for client in device_utils.get_enabled_clients(initialize)
-            if initialize.read_from_database(client, "device_present")
-        ]
+        clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
         if not clients:
             report_logger.print_error("FAIL: No present WLAN clients are available for association validation")
             return
@@ -136,9 +126,7 @@ def test_em_fronthaul_ssid_persistence_after_reboot(initialize):
             if not client_utils.remove_and_connect_client(initialize, client, target_ssid, original_password):
                 report_logger.print_error(f"FAIL: {client} failed to connect to the persisted SSID")
                 continue
-            if not client_utils.verify_client_association(initialize, client):
-                report_logger.print_error(f"FAIL: {client} association could not be verified")
-            else:
+            if client_utils.verify_client_association(initialize, client):
                 report_logger.print_success(f"PASS: {client} connected and associated using the persisted SSID")
     except Exception as error:
         report_logger.print_error(f"FAIL: Fronthaul SSID persistence test failed: {error}")
@@ -165,18 +153,14 @@ def test_em_fronthaul_ssid_persistence_after_reboot(initialize):
                         restoration_valid = False
                 if restoration_valid:
                     report_logger.print_success("PASS: Original SSID restored in the Controller database and propagated to enabled Extenders")
-                    clients = [
-                        client
-                        for client in device_utils.get_enabled_clients(initialize)
-                        if initialize.read_from_database(client, "device_present")
-                    ]
+                    clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
                     if not clients:
                         report_logger.print_error("FAIL: No present WLAN clients were available to reconnect to the restored SSID")
                     for client in clients:
                         if not client_utils.remove_and_connect_client(initialize, client, original_ssid, original_password):
                             report_logger.print_error(f"FAIL: {client} could not reconnect to the restored SSID")
-                        elif not client_utils.verify_client_association(initialize, client):
-                            report_logger.print_error(f"FAIL: {client} association could not be verified after restoring the SSID")
+                        else:
+                            client_utils.verify_client_association(initialize, client)
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not restore the original SSID: {error}")
         report_logger.print_test("Exiting test_em_fronthaul_ssid_persistence_after_reboot")

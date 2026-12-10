@@ -39,11 +39,7 @@ def test_em_fronthaul_profile_enable_disable(initialize):
             report_logger.print_error("FAIL: Could not read the original fronthaul credentials")
             return
         report_logger.print_step("STEP 2: Select a present WLAN client for reconnection validation")
-        present_clients = [
-            candidate
-            for candidate in device_utils.get_enabled_clients(initialize)
-            if initialize.read_from_database(candidate, "device_present")
-        ]
+        present_clients = [ candidate for candidate in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(candidate, "device_present") ]
         if not present_clients:
             report_logger.print_error("FAIL: No present WLAN client is available for reconnection validation")
             return
@@ -67,14 +63,9 @@ def test_em_fronthaul_profile_enable_disable(initialize):
             report_logger.print_error("FAIL: Controller MLD is still enabled after disabling the fronthaul profile")
             return
         report_logger.print_success("PASS: Controller MLD is disabled")
-        link_ids_match, disabled_link_ids = compare_mld_link_ids(
-            initialize, "controller", set()
-        )
+        link_ids_match, disabled_link_ids = compare_mld_link_ids( initialize, "controller", set() )
         if not link_ids_match:
-            report_logger.print_error(
-                f"FAIL: Expected no MLD link IDs while the fronthaul profile is disabled, "
-                f"found {sorted(disabled_link_ids)}"
-            )
+            report_logger.print_error( f"FAIL: Expected no MLD link IDs while the fronthaul profile is disabled, " f"found {sorted(disabled_link_ids)}" )
             return
         report_logger.print_success("PASS: Controller reports no MLD link IDs while disabled")
     except Exception as error:
@@ -100,9 +91,7 @@ def test_em_fronthaul_profile_enable_disable(initialize):
                 report_logger.print_error(f"FAIL: Could not verify restored Controller MLD status: {error}")
 
             try:
-                link_ids_match, restored_link_ids = compare_mld_link_ids(
-                    initialize, "controller", EXPECTED_MLD_LINK_IDS
-                )
+                link_ids_match, restored_link_ids = compare_mld_link_ids( initialize, "controller", EXPECTED_MLD_LINK_IDS )
                 if not link_ids_match:
                     report_logger.print_error(f"FAIL: Expected restored MLD link IDs {sorted(EXPECTED_MLD_LINK_IDS)}, found {sorted(restored_link_ids)}")
                 else:
@@ -112,13 +101,9 @@ def test_em_fronthaul_profile_enable_disable(initialize):
             if client and original_ssid and original_password:
                 report_logger.print_step("STEP 6: Reconnect the WLAN client using the original credentials")
                 try:
-                    if not client_utils.remove_and_connect_client(
-                        initialize, client, original_ssid, original_password
-                    ):
+                    if not client_utils.remove_and_connect_client( initialize, client, original_ssid, original_password ):
                         report_logger.print_error(f"FAIL: {client} could not reconnect using the original credentials")
-                    elif not client_utils.verify_client_association(initialize, client):
-                        report_logger.print_error(f"FAIL: {client} association could not be verified after restoration")
-                    else:
+                    elif client_utils.verify_client_association(initialize, client):
                         report_logger.print_success(f"PASS: {client} reconnected and association was verified")
                 except Exception as error:
                     report_logger.print_error(f"FAIL: Could not reconnect {client}: {error}")

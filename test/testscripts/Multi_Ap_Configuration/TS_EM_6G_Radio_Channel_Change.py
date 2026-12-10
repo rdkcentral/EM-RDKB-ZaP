@@ -12,7 +12,6 @@ import rdkbmeshzap.common_utils.device_utils as device_utils
 from rdkbmeshzap.common_utils import *
 from rdkbmeshzap.common_utils.device_utils import *
 
-
 def test_em_6g_radio_channel_change(initialize):
     """Change the Controller's 6 GHz channel and verify Extender propagation."""
     report_logger.print_test("Entering test_em_6g_radio_channel_change")
@@ -31,8 +30,7 @@ def test_em_6g_radio_channel_change(initialize):
         report_logger.print_info(f"INFO: Original 6 GHz channel: {original_channel}")
         try:
             report_logger.print_step("STEP 2: Verify the baseline channel on all Extenders")
-            propagated, observed = wait_for_configuration_propagation(
-                initialize, extenders, "channel_6", original_channel)
+            propagated, observed = wait_for_configuration_propagation( initialize, extenders, "channel_6", original_channel)
             if not propagated:
                 report_logger.print_error(f"FAIL: Baseline channel mismatch on Extenders: {observed}")
                 return
@@ -66,20 +64,7 @@ def test_em_6g_radio_channel_change(initialize):
                 try:
                     capture_path = device_utils.stop_and_collect_capture(initialize, "controller", capture_filename)
                     capture_started = False
-                    packet_validation_passed = validate_agent_traffic(
-                        initialize,
-                        {extender: capture_path for extender in extenders},
-                        (
-                            MSG_TYPE_CHANNEL_SELECTION_REQUEST,
-                            MSG_TYPE_CHANNEL_SELECTION_RESPONSE,
-                            MSG_TYPE_OPERATING_CHANNEL_REPORT,
-                        ),
-                        {
-                            MSG_TYPE_CHANNEL_SELECTION_REQUEST: TLV_TYPE_CHANNEL_PREFERENCE,
-                            MSG_TYPE_CHANNEL_SELECTION_RESPONSE: TLV_TYPE_CHANNEL_SELECTION_RESPONSE,
-                            MSG_TYPE_OPERATING_CHANNEL_REPORT: TLV_TYPE_OPERATING_CHANNEL,
-                        },
-                    )
+                    packet_validation_passed = validate_agent_traffic( initialize, {extender: capture_path for extender in extenders}, ( MSG_TYPE_CHANNEL_SELECTION_REQUEST, MSG_TYPE_CHANNEL_SELECTION_RESPONSE, MSG_TYPE_OPERATING_CHANNEL_REPORT, ), { MSG_TYPE_CHANNEL_SELECTION_REQUEST: TLV_TYPE_CHANNEL_PREFERENCE, MSG_TYPE_CHANNEL_SELECTION_RESPONSE: TLV_TYPE_CHANNEL_SELECTION_RESPONSE, MSG_TYPE_OPERATING_CHANNEL_REPORT: TLV_TYPE_OPERATING_CHANNEL, }, )
                 except Exception as error:
                     report_logger.print_error(f"FAIL: Could not collect or validate the channel-change capture: {error}")
                     packet_validation_passed = False
@@ -102,8 +87,6 @@ def test_em_6g_radio_channel_change(initialize):
                         report_logger.print_info(f"INFO: Restored Extender channels: {observed}")
                         report_logger.print_success(f"PASS: All Extenders restored to channel {original_channel}")
             if packet_validation_passed is False:
-                report_logger.print_error(
-                    "FAIL: Packet capture validation failed; see message/TLV failures above"
-                )
+                report_logger.print_error( "FAIL: Packet capture validation failed; see message/TLV failures above" )
     finally:
         report_logger.print_test("Exiting test_em_6g_radio_channel_change")

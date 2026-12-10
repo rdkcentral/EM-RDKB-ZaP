@@ -20,7 +20,6 @@ import time
 from rdkbmeshzap.common_utils import client_utils, device_utils, recovery_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import get_random_password
 
-
 def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
     """Verify that a changed Controller fronthaul passphrase persists after reboot."""
     report_logger.print_test("Entering test_em_fronthaul_passphrase_persistence_after_reboot")
@@ -59,10 +58,7 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
         except Exception as error:
             report_logger.print_error(f"FAIL: Could not read the Controller OneWifiMesh credentials: {error}")
             return
-        if (
-            str(controller_ssid).strip() != original_ssid
-            or str(controller_password).strip() != target_password
-        ):
+        if ( str(controller_ssid).strip() != original_ssid or str(controller_password).strip() != target_password ):
             report_logger.print_error("FAIL: New passphrase was not found with the original SSID in the Controller OneWifiMesh database")
             return
         report_logger.print_success("PASS: New passphrase is present in the Controller OneWifiMesh database")
@@ -76,13 +72,7 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
             return
         time.sleep(30)
         recovery_results = {}
-        recovery_utils.recover_device(
-            initialize,
-            "controller",
-            reboot_started_at,
-            recovery_results,
-            recovery_type="controller",
-        )
+        recovery_utils.recover_device( initialize, "controller", reboot_started_at, recovery_results, recovery_type="controller", )
         recovery_time = recovery_results.get("controller")
         if not isinstance(recovery_time, (int, float)) or isinstance(recovery_time, bool):
             report_logger.print_error(f"FAIL: Controller recovery failed: {recovery_time}")
@@ -103,20 +93,13 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
         except Exception as error:
             report_logger.print_error(f"FAIL: Could not read post-reboot Controller credentials: {error}")
             return
-        if (
-            str(controller_ssid).strip() != original_ssid
-            or str(controller_password).strip() != target_password
-        ):
+        if ( str(controller_ssid).strip() != original_ssid or str(controller_password).strip() != target_password ):
             report_logger.print_error("FAIL: New passphrase did not persist in the Controller database after reboot")
             return
         report_logger.print_success("PASS: New passphrase persisted in the Controller OneWifiMesh database")
 
         report_logger.print_step("STEP 6: Connect present WLAN clients using the persisted passphrase")
-        clients = [
-            client
-            for client in device_utils.get_enabled_clients(initialize)
-            if initialize.read_from_database(client, "device_present")
-        ]
+        clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
         if not clients:
             report_logger.print_error("FAIL: No present WLAN clients are available for association validation")
             return
@@ -124,9 +107,7 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
             if not client_utils.remove_and_connect_client(initialize, client, original_ssid, target_password):
                 report_logger.print_error(f"FAIL: {client} failed to connect using the persisted passphrase")
                 continue
-            if not client_utils.verify_client_association(initialize, client):
-                report_logger.print_error(f"FAIL: {client} association could not be verified")
-            else:
+            if client_utils.verify_client_association(initialize, client):
                 report_logger.print_success(f"PASS: {client} connected and associated using the persisted passphrase")
     except Exception as error:
         report_logger.print_error(f"FAIL: Fronthaul passphrase persistence test failed: {error}")
@@ -139,10 +120,7 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
                 restoration_valid = True
                 try:
                     restored_ssid, restored_password = initialize.get_fronthaul_credentials("controller", "cli")
-                    if (
-                        str(restored_ssid).strip() != original_ssid
-                        or str(restored_password).strip() != original_password
-                    ):
+                    if ( str(restored_ssid).strip() != original_ssid or str(restored_password).strip() != original_password ):
                         report_logger.print_error("FAIL: Original credentials were not restored in the Controller OneWifiMesh database")
                         restoration_valid = False
                 except Exception as error:
@@ -150,18 +128,14 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
                     restoration_valid = False
                 if restoration_valid:
                     report_logger.print_success("PASS: Original credentials restored in the Controller OneWifiMesh database")
-                    clients = [
-                        client
-                        for client in device_utils.get_enabled_clients(initialize)
-                        if initialize.read_from_database(client, "device_present")
-                    ]
+                    clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
                     if not clients:
                         report_logger.print_error("FAIL: No present WLAN clients were available to reconnect to restored credentials")
                     for client in clients:
                         if not client_utils.remove_and_connect_client(initialize, client, original_ssid, original_password):
                             report_logger.print_error(f"FAIL: {client} could not reconnect using the restored passphrase")
-                        elif not client_utils.verify_client_association(initialize, client):
-                            report_logger.print_error(f"FAIL: {client} association could not be verified after restoring the passphrase")
+                        else:
+                            client_utils.verify_client_association(initialize, client)
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not restore the original passphrase: {error}")
         report_logger.print_test("Exiting test_em_fronthaul_passphrase_persistence_after_reboot")

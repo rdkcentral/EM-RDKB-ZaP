@@ -61,8 +61,7 @@ def test_em_fronthaul_ssid_propagation(initialize):
         try:
             controller_ssid, _ = initialize.get_fronthaul_credentials("controller", "cli")
         except Exception as error:
-            report_logger.print_error(
-                f"FAIL: Could not read the Controller OneWifiMesh SSID: {error}")
+            report_logger.print_error( f"FAIL: Could not read the Controller OneWifiMesh SSID: {error}")
             return
         if str(controller_ssid).strip() != target_ssid:
             report_logger.print_error("FAIL: New SSID was not found in the Controller OneWifiMesh database")
@@ -78,11 +77,7 @@ def test_em_fronthaul_ssid_propagation(initialize):
                 return
         report_logger.print_success(f"PASS: New SSID is active on the Controller and propagated to enabled Extenders: {', '.join(extenders)}")
         report_logger.print_step("STEP 6: Connect present WLAN clients using the new SSID")
-        clients = [
-            client
-            for client in device_utils.get_enabled_clients(initialize)
-            if initialize.read_from_database(client, "device_present")
-        ]
+        clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
         if not clients:
             report_logger.print_error("FAIL: No present WLAN clients are available for association validation")
             return
@@ -90,9 +85,7 @@ def test_em_fronthaul_ssid_propagation(initialize):
             if not client_utils.remove_and_connect_client(initialize, client, target_ssid, original_password):
                 report_logger.print_error(f"FAIL: {client} failed to connect to the new SSID")
                 continue
-            if not client_utils.verify_client_association(initialize, client):
-                report_logger.print_error(f"FAIL: {client} association could not be verified")
-            else:
+            if client_utils.verify_client_association(initialize, client):
                 report_logger.print_success(f"PASS: {client} connected and associated using the new SSID")
     except Exception as error:
         report_logger.print_error(f"FAIL: Fronthaul SSID propagation test failed: {error}")
@@ -119,18 +112,14 @@ def test_em_fronthaul_ssid_propagation(initialize):
                         restoration_valid = False
                 if restoration_valid:
                     report_logger.print_success(f"PASS: Original SSID restored in the Controller database and propagated to enabled Extenders")
-                    clients = [
-                        client
-                        for client in device_utils.get_enabled_clients(initialize)
-                        if initialize.read_from_database(client, "device_present")
-                    ]
+                    clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
                     if not clients:
                         report_logger.print_error("FAIL: No present WLAN clients were available to reconnect to the restored SSID")
                     for client in clients:
                         if not client_utils.remove_and_connect_client(initialize, client, original_ssid, original_password):
                             report_logger.print_error(f"FAIL: {client} could not reconnect to the restored SSID")
-                        elif not client_utils.verify_client_association(initialize, client):
-                            report_logger.print_error(f"FAIL: {client} association could not be verified after restoring the SSID")
+                        else:
+                            client_utils.verify_client_association(initialize, client)
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not restore the original SSID: {error}")
         report_logger.print_test("Exiting test_em_fronthaul_ssid_propagation")

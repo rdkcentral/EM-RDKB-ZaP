@@ -434,26 +434,6 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.set_radio_state(device, band, enable)
 
-    def set_2g_radio_state(self, device: str, enable: bool,
-                           method: str = "gui") -> bool:
-        """
-        Set the 2.4 GHz radio state on the device through the selected interface.
-        """
-        return self.set_radio_state(device, "2g", enable, method)
-
-    def set_5g_radio_state(self, device: str, enable: bool,
-                           method: str = "gui") -> bool:
-        """
-        Set the 5 GHz radio state on the device through the selected interface.
-        """
-        return self.set_radio_state(device, "5g", enable, method)
-
-    def set_6g_radio_state(self, device: str, enable: bool, method: str = "gui") -> bool:
-        """
-        Set the 6 GHz radio state on the device through the selected interface.
-        """
-        return self.set_radio_state(device, "6g", enable, method)
-
     def get_fronthaul_password(self,
         device: str,
         method = 'gui') -> str:
