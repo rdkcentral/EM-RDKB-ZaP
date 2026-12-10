@@ -1,40 +1,56 @@
 # Test Case 1: EM_Backhaul_Wireless_Formation_LinkType
+
 ## Objective
-Verify that a Wi-Fi (wireless) backhaul link is successfully established between Agent 1 and its upstream Multi-AP device, and that LinkType is correctly reported as "Wi-Fi" in the Controller's DataElements data model.
+
+Verify that every enabled Extender re-establishes its wireless (Wi-Fi) backhaul link to the Controller after reboot, and that the backhaul link type is Wi-Fi, by validating wireless association, backhaul SSID, link type and IEEE 1905 topology formation.
+
 ## Test Type
+
 **Positive**
+
 ---
+
 ## Test Environment
+
 | Component | Description |
 |-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 1 | EasyMesh Agent configured for Wi-Fi backhaul onboarding |
-| Packet Capture | `tcpdump` run locally on Agent 1's backhaul radio interface (e.g., `wlan1`) |
+| Controller | EasyMesh Controller |
+| Extenders | All enabled EasyMesh Extenders configured for Wi-Fi backhaul |
+| Packet Analyzer | IEEE 1905 packet analysis tool |
+
 ---
+
 ## Pre-Requisites
-1. Controller is onboarded and EasyMesh/IEEE 1905 services are running.
-2. Agent 1 has backhaul Wi-Fi credentials (SSID/passphrase) provisioned via WPS/M1-M2 or manual configuration.
-3. DataElements object is accessible through rbuscli on the Controller.
-4. Shell/console access to Agent 1 is available to run `tcpdump`.
-5. Agents 2–4 are held powered-off / factory-reset so they do not interfere with this single-Agent test.
+
+1. Controller and all enabled Extenders are onboarded with an active wireless backhaul.
+2. The Controller and all Extenders are reachable over SSH.
+3. The backhaul interface of each Extender, the backhaul SSID and the Controller capture interface are configured for the testbed.
+4. Packet analyzer dependencies are installed.
+
 ---
+
 ## Test Configuration
+
 | Parameter | Value |
 |-----------|-------|
 | Backhaul Variant | Wireless (Wi-Fi) |
-| Agent Under Test | Agent 1 |
-| Verification Method | rbuscli DataElements get + local tcpdump on Agent 1 |
-| Network Topology | Agent 1 --Wi-Fi backhaul--> Controller |
+| Verification Method | Wireless association status, backhaul topology data and IEEE 1905 packet capture analysis |
+| Network Topology | Controller and all enabled Extenders connected over Wi-Fi backhaul |
+
 ---
+
 ## Test Procedure and Expected Results
-| Step Number | Controller/Agent | Expected Result |
-|-------------|------------|-----------------|
-| 1 | On Agent 1, start capture before onboarding: `tcpdump -i wlan1 -w /tmp/backhaul_wireless.pcap ether proto 0x888e` | tcpdump begins listening for EAPOL frames on Agent 1's backhaul radio interface |
-| 2 | Power on/trigger Agent 1 to associate to the backhaul BSS | Agent 1 begins 802.11 authentication/association to the backhaul BSS |
-| 3 | **[Packet Capture]** Stop capture after onboarding completes; inspect with `tcpdump -r /tmp/backhaul_wireless.pcap -n` | Capture shows 4 EAPOL-Key frames (M1–M4) exchanged on `wlan1` between Agent 1's bSTA and the backhaul BSS, confirming the 4-Way Handshake completed |
-| 4 | Verify link type using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.LinkType` (Agent 1's Device instance) | rbuscli returns "Wi-Fi", confirming the backhaul medium is wireless |
-| 5 | Verify backhaul status using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.MACAddress` and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.BackhaulMACAddress` (Agent 1's Device instance) | Both near-end and far-end MAC addresses are returned as valid, non-null MAC addresses, confirming the backhaul link endpoints are populated |
-| 6 | Verify BSS backhaul usage flag using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BackhaulUse` (Agent 1's backhaul BSS instance) | Value returned is "true" , confirming this BSS is actively in use as a backhaul BSS |
+
+| Step Number | Test Step | Expected Result |
+|-------------|-----------|-----------------|
+| 1 | Get the enabled Extenders. All remaining steps run for every enabled Extender. | At least one enabled Extender is found and listed as under test. |
+| 2 | Start IEEE 1905 packet capture before the reboot. | Packet capture starts successfully. |
+| 3 | Record the reboot time from the Controller clock. Reboot all Extenders at the same time, then wait 30 seconds. | The reboot is issued successfully on every Extender. |
+| 4 | Recover all rebooted Extenders concurrently within the recovery KPI. | Each Extender recovers within the KPI. An Extender that does not recover is reported as a failure. |
+| 5 | For each recovered Extender, wait until the wireless backhaul is connected (up to 300 seconds, each Extender has its own deadline), then verify the connected BSSID and SSID. | Each Extender connects within the timeout, with a valid BSSID and the Controller backhaul SSID. |
+| 6 | Verify on each connected Extender that the Controller AL MAC is learned on the wireless backhaul port. | The Controller AL MAC is learned on the Extender's backhaul interface. Any other port, or no port, fails the test. |
+| 7 | Wait 60 seconds for the topology exchange to complete, then stop and collect the capture. | The capture file is saved locally for analysis. |
+| 8 | Analyze only packets captured at or after the reboot time. For each recovered Extender, check its AL MAC as source or destination. | Topology Discovery and AP Autoconfiguration Search are found for every recovered Extender. A Topology Query from the Controller and a Topology Response from the Extender with the same message ID are found. Traffic from the original session is ignored. |
 
 ---
 
@@ -157,42 +173,7 @@ Verify that in a hybrid backhaul configuration, when Agent 3's active Ethernet b
 
 ---
 
-# Test Case 5: EM_Backhaul_ALID_Verification
-## Objective
-Verify that after backhaul formation, Agent 1 correctly reports the IEEE 1905.1 Abstraction Layer ID (ALID) of the upstream Agent/Controller providing its backhaul, and that this is consistent with the topology discovered on the wire/air.
-## Test Type
-**Positive**
----
-## Test Environment
-| Component | Description |
-|-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 1 | EasyMesh Agent with backhaul link already established (per Test Case 1) |
-| Packet Capture | `tcpdump` run locally on Agent 1's active backhaul interface (Wi-Fi, per Test Case 1) |
----
-## Pre-Requisites
-1. Backhaul link is already formed between Agent 1 and Controller.
-2. DataElements object is accessible through rbuscli on the Controller.
-3. Shell/console access to Agent 1 is available to run `tcpdump`.
----
-## Test Configuration
-| Parameter | Value |
-|-----------|-------|
-| Agent Under Test | Agent 1 |
-| Verification Method | rbuscli DataElements get + local tcpdump cross-check |
-| Network Topology | Agent 1 --Backhaul--> Controller (ALID known) |
----
-## Test Procedure and Expected Results
-| Step Number | Controller/Agent | Expected Result |
-|-------------|------------|-----------------|
-| 1 | On Agent 1, capture 1905.1 traffic on its active backhaul interface: `tcpdump -i <backhaul_intf> -w /tmp/alid_check.pcap ether proto 0x893a` while a fresh Topology Query/Response cycle occurs | Capture records Topology Discovery/Response CMDUs on Agent 1's active backhaul interface |
-| 2 | Inspect capture with `tcpdump -r /tmp/alid_check.pcap -n -v` | Capture shows the AL MAC Address TLV in the Topology Discovery/Response frames from the upstream device |
-| 3 | Verify ALID using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.BackhaulALID` (Agent 1's Device instance) | rbuscli returns a MAC address value matching the AL MAC Address TLV observed in the capture, confirming Agent 1 correctly identifies its backhaul-providing device |
-| 4 | Cross-check Controller identity using `rbuscli get Device.WiFi.DataElements.Network.ControllerID` | rbuscli returns the Controller's unique identifier, which should match the BackhaulALID reported by Agent 1 as a directly-connected Agent |
-
----
-
-# Test Case 6: EM_Backhaul_Stats_Verification
+# Test Case 5: EM_Backhaul_Stats_Verification
 ## Objective
 Verify that once backhaul is established, the Controller's DataElements data model correctly populates traffic and link-quality statistics for Agent 2's backhaul link.
 ## Test Type
@@ -229,45 +210,46 @@ Verify that once backhaul is established, the Controller's DataElements data mod
 
 ---
 
-# Test Case 7: EM_Backhaul_SteerWiFiBackhaul_Command
+# Test Case 6: EM_Backhaul_Reassociation
 ## Objective
-Verify that the Controller can request Agent 1's Wi-Fi backhaul STA to steer (re-associate) to a different target BSS using the SteerWiFiBackhaul() command, and that the backhaul topology updates to reflect the new association.
+Verify that Agent 1's Wi-Fi backhaul STA successfully re-associates and restores connectivity after a controlled backhaul interface restart, and that a new authentication sequence is completed.
 ## Test Type
 **Positive**
 ---
 ## Test Environment
 | Component | Description |
 |-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 1 | EasyMesh Agent with an active Wi-Fi backhaul link (per Test Case 1), and credentials already valid for a second target BSS |
-| Packet Capture | `tcpdump` run locally on Agent 1's backhaul radio interface (e.g., `wlan1`) |
+| Controller | EasyMesh Controller |
+| Agent 1 | EasyMesh Agent with active Wi-Fi backhaul link |
+| Packet Capture | tcpdump running on Agent 1 backhaul interface (wifi1.3) |
 ---
 ## Pre-Requisites
-1. Agent 1's Wi-Fi backhaul is currently associated to BSS-A.
-2. A second candidate backhaul BSS (BSS-B) is available and Agent 1 already holds credentials for it.
-3. Shell/console access to Agent 1 is available to run `tcpdump`.
+1. Agent 1 backhaul connection is operational.
+2. SSH access to Agent 1 is available, and either out-of-band console access to Agent 1 (accessible when the backhaul is down) or the ability to run a detached Agent-side command that survives the SSH disconnect is available.
+3. tcpdump utility is available on Agent 1.
+4. Backhaul interface is identified (e.g., wifi1.3).
 ---
 ## Test Configuration
 | Parameter | Value |
 |-----------|-------|
 | Agent Under Test | Agent 1 |
-| Command | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.SteerWiFiBackhaul()` (Agent 1's Device instance) |
-| Input | TargetBSS = BSSID of BSS-B |
-| Verification Method | rbuscli DataElements get + local tcpdump on Agent 1 |
+| Trigger Method | Backhaul Interface Restart |
+| Interface | wifi1.3 |
+| Verification Method | iw, tcpdump, interface status verification |
 ---
 ## Test Procedure and Expected Results
-| Step Number | Controller/Agent | Expected Result |
+| Step Number | Controller/Agent Action | Expected Result |
 |-------------|------------|-----------------|
-| 1 | Verify current association using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.MACAddress` (Agent 1's Device instance) | rbuscli returns a MAC address matching BSS-A, confirming baseline association |
-| 2 | On Agent 1, start capture: `tcpdump -i wlan1 -w /tmp/steer_check.pcap ether proto 0x888e` | tcpdump begins listening for EAPOL frames on Agent 1's backhaul radio interface |
-| 3 | Invoke `rbuscli set Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.SteerWiFiBackhaul() TargetBSS=<BSSID of BSS-B>` (Agent 1's Device instance) | Command is accepted for asynchronous execution |
-| 4 | **[Packet Capture]** Stop capture after steering completes; inspect with `tcpdump -r /tmp/steer_check.pcap -n` | Capture shows a fresh EAPOL-Key (M1–M4) exchange on `wlan1`, evidencing Agent 1's bSTA completed a new 4-Way Handshake consistent with a re-association to BSS-B |
-| 5 | Verify command result using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.Status` (Agent 1's Device instance) | rbuscli returns "Success", confirming the steering request completed |
-| 6 | Verify updated association using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.MACAddress` (Agent 1's Device instance) | rbuscli returns a MAC address matching BSS-B, confirming Agent 1's backhaul topology updated to the new target BSS |
+| 1 | Verify current association using `iw dev wifi1.3 link` | Current BSSID and connection state are displayed. |
+| 2 | Start a frame capture on the Agent 1 backhaul interface, wifi1.3, using the EAPOL filter configured for the device in the platform YAML (filter_eapol). | The capture starts successfully and records EAPOL traffic. |
+| 3 | Trigger re-association from an out-of-band console on Agent 1 that stays accessible when the backhaul is down, or with a single detached Agent-side command that survives the SSH disconnect and runs `ifconfig wifi1.3 down` followed by `ifconfig wifi1.3 up`. Do not send these as separate commands over the backhaul SSH session. | Backhaul link disconnects and initiates reconnection. |
+| 4 | Verify connection using `iw dev wifi1.3 link` | Agent reconnects successfully to a valid backhaul BSSID. |
+| 5 | Stop the backhaul packet capture on Agent 1, copy the pcap to the test host, and count the EAPOL-Key frames (ethertype 0x888e, EAPOL packet type Key) in it. | The capture contains at least 2 EAPOL-Key frames, showing that a new EAPOL authentication exchange took place after the interface restart. |
+| 6 | Compare pre- and post-reassociation connection details, then run `ping -c 3 <agent_ip>` from the Controller after reassociation | Agent is associated with the expected backhaul BSS and successful ping responses confirm that Controller-to-Agent connectivity has been restored. |
 
 ---
 
-# Test Case 8: EM_Backhaul_PreferredBackhauls_Configuration
+# Test Case 7: EM_Backhaul_PreferredBackhauls_Configuration
 ## Objective
 Verify that the Controller can configure a preferred backhaul link for Agent 4 using SetPreferredBackhauls(), and that the PreferredBackhauls table is correctly populated and honored during backhaul (re)formation.
 ## Test Type
@@ -301,154 +283,149 @@ Verify that the Controller can configure a preferred backhaul link for Agent 4 u
 
 ---
 
-# Test Case 9: EM_Backhaul_AKM_Security_Configuration
+# Test Case 8: EM_Backhaul_AKM_Security_Configuration
 ## Objective
-Verify that the backhaul BSS's allowed AKM suite for backhaul STA connections can be configured, and that Agent 1's Wi-Fi backhaul link only forms successfully when its bSTA's security credentials match the configured AKM.
+Verify that the configured backhaul AKM is used and that successful WPA authentication occurs during wireless backhaul association.
 ## Test Type
 **Positive**
 ---
 ## Test Environment
 | Component | Description |
 |-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 1 | EasyMesh Agent attempting Wi-Fi backhaul association |
-| Packet Capture | `tcpdump` run locally on Agent 1's backhaul radio interface (e.g., `wlan1`) |
+| Controller | EasyMesh Controller |
+| Agent 1 | Wi-Fi Backhaul Agent |
+| Packet Capture | tcpdump running on Agent 1 |
 ---
 ## Pre-Requisites
-1. Backhaul BSS is up and advertising a backhaul-capable BSSID.
-2. Agent 1's bSTA is provisioned with credentials matching the AKM to be configured.
-3. Shell/console access to Agent 1 is available to run `tcpdump`.
+1. Backhaul SSID is available.
+2. Agent 1 contains valid credentials.
+3. Shell access to Agent 1 is available.
 ---
 ## Test Configuration
 | Parameter | Value |
 |-----------|-------|
 | Agent Under Test | Agent 1 |
-| Parameter Under Test | `Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BackhaulAKMsAllowed` |
-| Verification Method | rbuscli DataElements set/get + local tcpdump on Agent 1 |
+| Verification Method | AKM verification and connection validation |
 ---
 ## Test Procedure and Expected Results
 | Step Number | Controller/Agent | Expected Result |
 |-------------|------------|-----------------|
-| 1 | Verify current AKM configuration using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BackhaulAKMsAllowed` (backhaul BSS instance) | rbuscli returns the currently configured AKM suite list |
-| 2 | Configure AKM using `rbuscli set Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BackhaulAKMsAllowed "<AKM suite value>"` | Configuration is accepted and applied on the backhaul BSS |
-| 3 | On Agent 1, start capture: `tcpdump -i wlan1 -w /tmp/akm_check.pcap ether proto 0x888e`, then trigger Agent 1's bSTA to (re)associate to this backhaul BSS | tcpdump begins listening; Agent 1 begins association using credentials matching the configured AKM |
-| 4 | **[Packet Capture]** Stop capture; inspect with `tcpdump -r /tmp/akm_check.pcap -n -v` | Capture confirms a full EAPOL-Key (M1–M4) exchange completed on `wlan1`, evidencing the handshake succeeded under the configured AKM |
-| 5 | Verify successful backhaul formation using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BackhaulUse` (Agent 1's backhaul BSS instance) | rbuscli returns "true", confirming the backhaul BSS is now in use with the configured AKM |
+| 1 | On the Controller, resolve the Device, Radio, and BSS instances for the backhaul BSSID used by Agent 1, then run `rbuscli get Device.WiFi.DataElements.Network.Device.{d}.Radio.{r}.BSS.{b}.BackhaulAKMsAllowed` using those instances | The allowed AKM value for Agent 1's upstream backhaul BSS is displayed and recorded. |
+| 2 | Verify wireless association using `iw dev wifi1.3 link` | Agent connects successfully to the backhaul SSID. |
+| 3 | On Agent 1, inspect the backhaul STA's negotiated AKM and authentication state using platform-supported supplicant status or security logs, and compare the selected AKM with the backhaul BSS configuration recorded in Step 1. Also verify signal strength and connection parameters using `iw dev wifi1.3 link` | The status or logs identify the current backhaul BSSID, confirm completed WPA authentication, and show a negotiated AKM allowed by the configuration from Step 1. Valid link information is displayed. Association and signal strength alone are not sufficient evidence. |
+| 4 | Verify connectivity between Controller and Agent using ping | Connectivity is established successfully. |
+| 5 | Verify Agent remains connected to the backhaul SSID | Stable wireless backhaul connection is maintained. |
 
 ---
 
-# Test Case 10: EM_Backhaul_Topology_DeviceCount_Update
+# Test Case 9: EM_Backhaul_DownstreamAgent_MultiHop_Verification
 ## Objective
-Verify that when Agent 4 successfully forms a backhaul link (joining Agents 1–3, already onboarded), the Controller's network topology (Device table) updates to include Agent 4.
+Verify that when Agent 2 forms its backhaul through Agent 1 as an intermediate hop, Agent 1 correctly identifies the downstream backhaul connection using link status, bridge FDB learning, and packet capture analysis, confirming a multi-hop topology without relying on DataElements parameters.
 ## Test Type
 **Positive**
 ---
 ## Test Environment
 | Component | Description |
 |-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 1–3 | EasyMesh Agents already onboarded and backhauled to the Controller |
-| Agent 4 | New EasyMesh Agent not yet part of the network |
-| Packet Capture | `tcpdump` run locally on the Controller's interface facing Agent 4's backhaul medium |
----
-## Pre-Requisites
-1. Controller is running with an existing, known topology: Controller + Agent 1, Agent 2, Agent 3 (4 devices).
-2. Agent 4 has valid backhaul credentials for the medium under test (Wireless/Ethernet/Hybrid).
-3. Shell/console access to the Controller is available to run `tcpdump`.
----
-## Test Configuration
-| Parameter | Value |
-|-----------|-------|
-| Agent Under Test | Agent 4 |
-| Verification Method | rbuscli DataElements get + local tcpdump on Controller |
-| Network Topology (Before) | 4 devices (Controller + Agent 1, Agent 2, Agent 3) |
-| Network Topology (After) | 5 devices (Controller + Agent 1, Agent 2, Agent 3, Agent 4) |
----
-## Test Procedure and Expected Results
-| Step Number | Controller | Expected Result |
-|-------------|------------|-----------------|
-| 1 | Verify baseline device count using `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` | rbuscli returns "4", the current device count before Agent 4 joins |
-| 2 | On the Controller, start capture: `tcpdump -i <uplink_intf> -w /tmp/topology_check.pcap ether proto 0x893a` | tcpdump begins listening for IEEE 1905.1 CMDU frames on the Controller's own interface |
-| 3 | Power on and onboard Agent 4 so it forms its backhaul link | Agent 4 begins backhaul association on the configured medium |
-| 4 | **[Packet Capture]** Stop capture after onboarding; inspect with `tcpdump -r /tmp/topology_check.pcap -n -v` | Capture shows Topology Discovery, Topology Query, and Topology Response CMDUs, followed by a Topology Notification CMDU received by the Controller announcing Agent 4 |
-| 5 | Verify updated device count using `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` | rbuscli returns "5", confirming the topology was updated with Agent 4 |
-| 6 | Verify Agent 4's identity using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.ID` (Agent 4's new Device instance) | rbuscli returns a valid MAC address uniquely identifying Agent 4, confirming it is correctly represented in the topology |
-
----
-
-# Test Case 11: EM_Backhaul_DownstreamAgent_MACList_Verification
-## Objective
-Verify that when Agent 2 forms its backhaul through Agent 1 as an intermediate hop, Agent 1 correctly reports Agent 2's backhaul MAC address, confirming a multi-hop topology.
-## Test Type
-**Positive**
----
-## Test Environment
-| Component | Description |
-|-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 1 | Intermediate EasyMesh Agent (already backhauled to Controller) |
-| Agent 2 | Downstream EasyMesh Agent (backhauls through Agent 1) |
-| Packet Capture | `tcpdump` run locally on Agent 1's downstream-facing backhaul interface |
+| Controller | EasyMesh Controller |
+| Agent 1 | Intermediate EasyMesh Agent |
+| Agent 2 | Downstream EasyMesh Agent |
+| Packet Capture | tcpdump running on Agent 1 downstream-facing backhaul interface |
 ---
 ## Pre-Requisites
 1. Agent 1 already has an established backhaul link to the Controller.
-2. Agent 2 is configured to backhaul through Agent 1 (multi-hop topology).
-3. Shell/console access to Agent 1 is available to run `tcpdump`.
-4. Agents 3 and 4 are held powered-off / factory-reset so they do not interfere with this multi-hop test.
+2. Agent 2 is configured to backhaul through Agent 1.
+3. Shell access to Agent 1 and Agent 2 is available.
+4. tcpdump, iw, and bridge utilities are available.
+5. Agents 3 and 4 are powered off or factory reset.
+6. DataElements parameters are unavailable in the current build.
+7. Agent 2 remains powered OFF until Step 5.
+8. Existing packet capture files can be removed before test execution.
 ---
 ## Test Configuration
 | Parameter | Value |
 |-----------|-------|
-| Agents Under Test | Agent 1 (intermediate), Agent 2 (downstream) |
-| Network Topology | Controller <--Backhaul-- Agent 1 <--Backhaul-- Agent 2 |
-| Verification Method | rbuscli DataElements get + local tcpdump on Agent 1 |
+| Agents Under Test | Agent 1 (Intermediate), Agent 2 (Downstream) |
+| Network Topology | Controller ←→ Agent 1 ←→ Agent 2 |
+| Verification Method | Link Status + Bridge FDB + Packet Capture |
 ---
 ## Test Procedure and Expected Results
 | Step Number | Controller/Agent | Expected Result |
 |-------------|------------|-----------------|
-| 1 | On Agent 1, start capture on its downstream-facing interface: `tcpdump -i <downstream_intf> -w /tmp/multihop_check.pcap` (add `ether proto 0x893a` for Ethernet, or `ether proto 0x888e` for Wi-Fi) | tcpdump begins listening on Agent 1's downstream backhaul interface |
-| 2 | Power on Agent 2 and allow it to form backhaul through Agent 1 | Agent 2 begins backhaul association to Agent 1 on the configured medium |
-| 3 | **[Packet Capture]** Stop capture after onboarding; inspect with `tcpdump -r /tmp/multihop_check.pcap -n` | Capture on Agent 1 confirms successful EAPOL handshake (Wi-Fi) or Topology Discovery/Response CMDUs (Ethernet) exchanged between Agent 1 and Agent 2 |
-| 4 | Verify downstream MAC list on Agent 1 using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.BackhaulDownMACAddress` (Agent 1's Device instance) | rbuscli returns a comma-separated list containing Agent 2's backhaul link MAC address |
-| 5 | Verify Agent 2's upstream reference using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.BackhaulALID` (Agent 2's Device instance) | rbuscli returns Agent 1's AL MAC address, confirming Agent 2 correctly identifies Agent 1 as its backhaul provider |
-| 6 | Verify overall device count using `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` | rbuscli returns 3 (Controller + Agent 1 + Agent 2), confirming the multi-hop topology is fully reflected |
+| 1 | Verify Agent 1 upstream backhaul using `iw dev wifi1.3 link` | Agent 1 shows active connection with SSID mesh_backhaul. |
+| 2 | Identify downstream backhaul AP interface using `iw dev` | Backhaul AP interface (wifi1.1) is identified with the expected SSID and valid BSSID. |
+| 3 | Check existing downstream topology by searching for dynamically created downstream STA interfaces | Existing downstream STA interface is logged if present; otherwise no downstream STA interface is detected. |
+| 4 | Start packet capture on Agent 1 using `tcpdump -i any -w /tmp/multihop_check.pcap`. Capture across interfaces so that traffic on the dynamically created downstream per-station port is included; correlate the analysis with Agent 2's backhaul MAC and AL MAC. | Packet capture starts before Agent 2 powers on and includes both authentication traffic and downstream per-station-port traffic. |
+| 5 | Power on Agent 2 and allow onboarding through Agent 1 | Agent 2 associates through Agent 1 and a downstream STA interface (wifi1.1.staXX) is detected on Agent 1. |
+| 6 | Verify Agent 2 backhaul association using `iw dev wifi1.3 link` | Agent 2 is connected to Agent 1's backhaul BSSID and station interface is operational. |
+| 7 | Verify dynamic bridge learning using `bridge fdb show` | Agent 2 MAC address is dynamically learned on the downstream interface or driver-created per-station port. |
+| 8 | Stop packet capture and verify capture file | Packet capture stops successfully and the pcap file is generated with valid content. |
+| 9 | Analyze pcap using `tcpdump -r /tmp/multihop_check.pcap -n` | IEEE1905 traffic (EtherType 0x893a) is observed on the downstream link. |
+| 10 | Verify EAPOL authentication traffic | EAPOL-Key authentication messages associated with Agent 2 are observed in the capture. |
+| 11 | Verify Agent 2 MAC activity in capture | Traffic sourced by Agent 2 backhaul MAC address is observed, confirming active downstream communication through Agent 1. |
+| 12 | Correlate all observations and re-validate topology. From the Controller, run `ping -c 3 <agent_2_ip>` over the backhaul path. Inspect `/tmp/multihop_check.pcap` in Wireshark for a completed IEEE1905 Topology Query/Response exchange between the Controller and Agent 2, correlated using Agent 2's AL MAC. | Agent 1 remains connected to the Controller, Agent 2 remains connected to Agent 1, downstream STA interface persists, and FDB learning remains valid. Agent 2 responds to the Controller ping, and the Agent 2-specific Topology Query/Response exchange completes, confirming end-to-end multi-hop connectivity and topology verification. |
+
 
 ---
 
-# Test Case 12: EM_Backhaul_Wireless_Formation_Negative_InvalidCredentials
+# Test Case 10: EM_Backhaul_Wireless_Formation_Negative_InvalidCredentials
+
 ## Objective
-Verify that a Wi-Fi backhaul link fails to form when Agent 4's bSTA presents invalid credentials, and that the data model correctly reflects the absence of a backhaul link (negative test).
+
+Verify that wireless backhaul onboarding fails when an invalid backhaul passphrase is configured, that the Extender does not establish a wireless backhaul, does not complete onboarding and does not rejoin the active EasyMesh topology, and that the Extender recovers with its original credentials afterwards.
+
 ## Test Type
+
 **Negative**
+
 ---
+
 ## Test Environment
+
 | Component | Description |
 |-----------|-------------|
-| Controller | EasyMesh Controller (rbuscli available) |
-| Agent 4 | EasyMesh Agent intentionally provisioned with an incorrect backhaul passphrase |
-| Packet Capture | `tcpdump` run locally on Agent 4's backhaul radio interface (e.g., `wlan1`) |
+| Controller | EasyMesh Controller |
+| Extenders | Enabled EasyMesh Extenders directly connected to the Controller |
+| Packet Analyzer | IEEE 1905 packet analysis tool |
+
 ---
+
 ## Pre-Requisites
-1. Backhaul BSS is up and advertising normally.
-2. Agent 4's bSTA is deliberately configured with an invalid PSK/passphrase for the backhaul BSS.
-3. Shell/console access to Agent 4 is available to run `tcpdump`.
-4. Agents 1–3 are held powered-off / factory-reset so they do not interfere with this single-Agent test.
+
+1. Controller and all Extenders under test are onboarded with an operational wireless backhaul.
+2. The Controller and all Extenders are reachable over SSH.
+3. The Extender backhaul configuration can be read and temporarily overridden through automation, without modifying the saved configuration.
+4. An Extender can reboot itself through a timer started on the Extender, so no console access is needed to restore it.
+5. Packet analyzer dependencies are installed.
+
 ---
+
 ## Test Configuration
+
 | Parameter | Value |
 |-----------|-------|
-| Backhaul Variant | Wireless (Wi-Fi), invalid credentials |
-| Agent Under Test | Agent 4 |
-| Verification Method | rbuscli DataElements get + local tcpdump on Agent 4 |
+| Backhaul Variant | Wireless |
+| Verification Method | Reachability checks, Extender backhaul and credential status, and IEEE 1905 packet capture analysis |
+| Network Topology | Controller and the Extenders directly connected to it over Wi-Fi backhaul |
+
+
 ---
+
 ## Test Procedure and Expected Results
-| Step Number | Controller/Agent | Expected Result |
-|-------------|------------|-----------------|
-| 1 | On Agent 4, start capture: `tcpdump -i wlan1 -w /tmp/negative_check.pcap ether proto 0x888e` | tcpdump begins listening for EAPOL frames on Agent 4's backhaul radio interface |
-| 2 | Power on Agent 4 with the invalid backhaul passphrase configured | Agent 4 attempts association to the backhaul BSS |
-| 3 | **[Packet Capture]** Stop capture after the attempt; inspect with `tcpdump -r /tmp/negative_check.pcap -n -v` | Capture shows EAPOL-Key M1 (and possibly M2) exchanged, but no M3/M4 completion — consistent with a MIC failure due to the credential mismatch |
-| 4 | Verify no backhaul MAC is populated using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.MACAddress` (Agent 4's Device instance) | rbuscli returns an empty/null value, confirming no backhaul link was successfully formed |
-| 5 | Verify Agent 4 is absent from topology using `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` | rbuscli returns the same device count as before Agent 4's onboarding attempt, confirming the topology was not updated for the failed Agent |
-| 6 | Verify BSS backhaul-use flag using `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BackhaulUse` (Agent 4's bSTA-facing BSS entry) | rbuscli returns "false" for this entry (or the entry is absent), confirming no active backhaul usage was established for Agent 4 |
+
+| Step Number | Test Step | Expected Result |
+|-------------|-----------|-----------------|
+| 1 | Get the enabled Extenders and keep only those directly connected to the Controller. Extenders behind another Extender are skipped. | At least one directly connected Extender is found. If the upstream device of an Extender cannot be determined, the test fails. |
+| 2 | Ping each Extender. Verify each wireless backhaul is connected. | Each backhaul is operational and each Extender is reachable. An Extender that is not connected or not reachable is skipped and the others are tested. The test fails only if no Extender is ready. |
+| 3 | Read the original backhaul passphrase. Temporarily apply the invalid passphrase without changing the saved configuration, and start a self-reboot timer. Record its deadline and ensure it is later than the planned capture stop in Step 7, allowing for capture setup, up to 60 seconds for the link to go down in Step 5, the 60-second wait, the 180-second observation, and a safety margin. | The invalid passphrase is in effect and the timer is running with a deadline after the negative capture window. An Extender whose original passphrase cannot be read, or is already the invalid one, is skipped. The test fails only if no Extender is left. If applying the change fails on any Extender, the test stops and the temporary changes are rolled back. |
+| 4 | Start IEEE 1905 packet capture before the restart. | Packet capture starts successfully. |
+| 5 | Restart the EasyMesh service on all Extenders at the same time. Ping each Extender until it is unreachable (up to 60 seconds) and record when each was confirmed down. | Each Extender becomes unreachable and its link-down time is recorded. An Extender that does not go down (or whose ping cannot be evaluated) is reported as a failure and left out of Steps 6 to 8. It is still recovered in Steps 9 to 11. The test stops only if no Extender went down. |
+| 6 | Wait 60 seconds, then ping each Extender throughout the 180-second observation window. | Every ping to every Extender is lost. A ping result that cannot be evaluated is a failure. |
+| 7 | Stop and collect the capture. | The capture file is saved locally for analysis. |
+| 8 | Check the capture for Topology Discovery from the Controller in the observation window. For each Extender, analyze packets after its own link-down time for AP Autoconfiguration WSC (Controller to Extender and Extender to Controller), and for Topology Response (Extender to Controller), Topology Discovery and Topology Notification from the Extender. | Controller Topology Discovery is present, otherwise the capture is not valid. No onboarding or topology message involving any Extender is found after its link-down time. |
+| 9 | Recover each Extender concurrently after its self-reboot, within the recovery KPI. | Each Extender recovers within the KPI. An Extender that does not recover is reported as a failure. |
+| 10 | Verify each recovered Extender rejoins the mesh over its wireless backhaul. | Each recovered Extender reports its wireless backhaul connected again. An Extender that does not rejoin is reported as a failure. |
+| 11 | Verify the original credentials are restored on each rejoined Extender. | The temporary override and timer are gone and the original passphrase is in place. Only Extenders that rejoined are checked. The others are reported as INFO because they already failed in Steps 9 and 10. |
+| 12 | Verify the Controller services are active. | The Controller stayed healthy throughout. |
 
 ---
