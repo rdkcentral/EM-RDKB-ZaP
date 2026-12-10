@@ -107,6 +107,15 @@ class FeatureInterface(FeatureInterfaceModules):
             return iface_obj.get_iw_interface_details(device, interface)
         return iface_obj.get_iw_interface_details(device, interface, iw_dev_output=iw_dev_output)
 
+    def get_radio_state(self, device: str, parameter: str,
+                        method: str = 'cli') -> bool:
+        """
+        Get whether the requested radio band is active on a device.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_radio_state(device, parameter)
+
     def get_iw_link_details(self, device: str, interface: str, value: str, method: str = 'cli') -> list:
         """
         Get normalized details from ``iw dev <interface> link`` output.
@@ -240,6 +249,15 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.get_fronthaul_credentials(device)
+
+    def set_fronthaul_password(self, device: str, password: str,
+                               method: str = 'gui') -> None:
+        """
+        Set the fronthaul passphrase through the selected interface.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        iface_obj.set_fronthaul_password(device, password)
 
     def get_fronthaul_bssids(self, device: str,
                              method: str = 'cli') -> list:
@@ -406,7 +424,16 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.set_fronthaul_network_state(device, profile_identifier, enable)
-    
+
+    def set_radio_state(self, device: str, band: str, enable: bool,
+                        method: str = "gui") -> bool:
+        """
+        Set the specified radio band state on the device.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.set_radio_state(device, band, enable)
+
     def get_fronthaul_password(self,
         device: str,
         method = 'gui') -> str:

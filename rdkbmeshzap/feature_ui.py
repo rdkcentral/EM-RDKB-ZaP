@@ -215,6 +215,57 @@ class FeatureUi(DatabaseModule):
         except Exception as e:
             zi_logger.log(f"Failed to set dialog handler: {e}")
 
+    def ui_set_radio_state(self, band: str, enable: bool) -> bool:
+        """Set a radio checkbox and apply the updated Fronthaul profile."""
+        band_controls = {
+            "2g": ("#band-24", "2.4 GHz"),
+            "5g": ("#band-5", "5 GHz"),
+            "6g": ("#band-6", "6 GHz"),
+        }
+        control = band_controls.get(band)
+        if control is None:
+            zi_logger.log(f"FAIL: Unsupported radio band: {band}")
+            return False
+        checkbox_selector, band_name = control
+        if not self._page:
+            zi_logger.log("FAIL: UI page not initialized")
+            return False
+        edit_button = self._page.locator("button[onclick*=\"editProfile('Fronthaul')\"]")
+        if edit_button.count() != 1:
+            zi_logger.log("FAIL: Could not uniquely locate the Fronthaul profile Edit button")
+            return False
+        try:
+            edit_button.click()
+        except PlaywrightTimeoutError as error:
+            zi_logger.log(f"FAIL: Timed out opening the Fronthaul profile: {error}")
+            return False
+        checkbox = self._page.locator(checkbox_selector)
+        if checkbox.count() != 1:
+            zi_logger.log(f"FAIL: Could not uniquely locate the {band_name} radio checkbox")
+            return False
+        desired_state = bool(enable)
+        try:
+            if checkbox.is_checked() != desired_state:
+                checkbox.set_checked(desired_state)
+                if checkbox.is_checked() != desired_state:
+                    zi_logger.log(f"FAIL: {band_name} radio checkbox did not change to {desired_state}")
+                    return False
+            save_button = self._page.get_by_role("button", name="Save Profile", exact=True)
+            if save_button.count() != 1:
+                zi_logger.log("FAIL: Could not uniquely locate the radio settings Save button")
+                return False
+            save_button.click()
+            self._page.wait_for_selector("#save-profile-settings:not([disabled])", timeout=5000)
+            apply_button = self._page.locator("#save-profile-settings")
+            if apply_button.count() != 1:
+                zi_logger.log("FAIL: Could not uniquely locate the Apply Network profile button")
+                return False
+            apply_button.click()
+        except PlaywrightTimeoutError as error:
+            zi_logger.log(f"FAIL: Timed out applying the radio settings: {error}")
+            return False
+        return True
+
     def ui_click_button(self, btn_name):
         zi_logger.print_context()
         try:        
