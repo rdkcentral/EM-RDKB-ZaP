@@ -89,7 +89,7 @@ def test_topology_discovery_after_controller_reboot(initialize):
                     extender,
                     reboot_started_at,
                     recovery_times,
-                    recovery_type="agent",
+                    recovery_type="controller",
                 ): extender
                 for extender in extenders
             }

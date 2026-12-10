@@ -144,4 +144,16 @@ def test_topology_discovery_controller_isolation_resilience(initialize):
                 report_logger.print_success(f"PASS: Controller {controller_ieee1905_service} is active")
             else:
                 report_logger.print_error(f"FAIL: Could not confirm Controller {controller_ieee1905_service} is active")
+            # Ensure em_ctrl is active after restoring the IEEE 1905 service.
+            try:
+                initialize.verify_service_status("controller", "em_ctrl")
+            except Exception:
+                try:
+                    initialize.start_service("controller", "em_ctrl", start_only=True)
+                except Exception as error:
+                    report_logger.print_error(f"FAIL: Could not start Controller em_ctrl service: {error}")
+            if device_utils.verify_services(initialize, "controller", ("em_ctrl",), deadline=time.monotonic() + SERVICE_RECOVERY_TIMEOUT):
+                report_logger.print_success("PASS: Controller em_ctrl service is active")
+            else:
+                report_logger.print_error("FAIL: Could not confirm Controller em_ctrl service is active")
         report_logger.print_test("Exiting test_topology_discovery_controller_isolation_resilience")

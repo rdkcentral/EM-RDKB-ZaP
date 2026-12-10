@@ -46,9 +46,24 @@ def test_topology_discovery_extender_isolation_resilience(initialize):
         report_logger.print_info(f"INFO: Found {len(extenders)} enabled Extenders: {extenders}")
         ieee1905_agent_service = get_em_services(initialize, "extender", service="ieee1905_agent")
 
-        # Select one Extender for the IEEE 1905 service isolation check.
-        report_logger.print_step("STEP 2: Select an Extender for the isolation test")
-        isolated_extender = random.choice(extenders)
+        # Select a leaf Extender so its isolation does not intentionally disconnect any child Extenders.
+        report_logger.print_step("STEP 2: Select a leaf Extender for isolation")
+        topology_devices = ["controller", *extenders]
+        try:
+            parent_extenders = {
+                parent
+                for extender in extenders
+                for parent, _ in [device_utils.get_extender_parent_device(initialize, extender, topology_devices)]
+                if parent in extenders
+            }
+        except Exception as error:
+            report_logger.print_error(f"FAIL: Could not determine Extender topology: {error}")
+            return
+        leaf_extenders = [extender for extender in extenders if extender not in parent_extenders]
+        if not leaf_extenders:
+            report_logger.print_error("FAIL: Could not identify a leaf Extender for isolation")
+            return
+        isolated_extender = random.choice(leaf_extenders)
         core_dump_check_timestamp = initialize.get_time_stamp(isolated_extender)
         isolated_al_mac = expected_devices[isolated_extender].lower()
         expected_active_devices = {

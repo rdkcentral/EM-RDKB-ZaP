@@ -41,14 +41,13 @@ def test_topology_discovery_after_ieee1905_service_restart(initialize):
             device: initialize.get_time_stamp(device)
             for device in ["controller"] + extenders
         }
-        # Load the Controller and Extender service lists from test parameters.
-        controller_em_services = tuple(
-            service for service in get_em_services(initialize, "controller")
-            if service.startswith("ieee1905_")
+        # Retrieves Controller and Extender IEEE 1905 services using configured roles.
+        controller_em_services = (
+            get_em_services(initialize, "controller", service="ieee1905_agent"),
+            get_em_services(initialize, "controller", service="ieee1905_controller")
         )
-        extender_em_services = tuple(
-            service for service in get_em_services(initialize, "extender")
-            if service.startswith("ieee1905_")
+        extender_em_services = (
+            get_em_services(initialize, "extender", service="ieee1905_agent"),
         )
         report_logger.print_info(f"INFO: Found {len(extenders)} enabled Extenders: {extenders}")
 
