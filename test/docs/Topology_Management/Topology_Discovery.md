@@ -262,6 +262,8 @@ Discovery when the IEEE 1905 Agent service on one Extender is stopped.
 1. Controller and all Extenders are onboarded and reachable over SSH.
 2. The Extender IEEE 1905 Agent service can be stopped and restored.
 3. Packet analyzer dependencies are installed.
+4. The isolation target is selected from leaf Extenders so child mesh devices
+   are not intentionally disconnected.
 
 ---
 
@@ -269,7 +271,7 @@ Discovery when the IEEE 1905 Agent service on one Extender is stopped.
 
 | Parameter | Value |
 |-----------|-------|
-| Isolation Target | One randomly selected Extender |
+| Isolation Target | One randomly selected leaf Extender |
 | Service Under Test | Selected Extender `ieee1905_em_agent` |
 | IEEE 1905 Message Validated | Topology Discovery |
 | Topology Discovery Interval | 60 seconds |
@@ -282,7 +284,7 @@ Discovery when the IEEE 1905 Agent service on one Extender is stopped.
 | Step Number | Controller | Extenders | Expected Result |
 |-------------|------------|-----------|-----------------|
 | 1 | Collect the Controller AL MAC address. | Discover Extenders and collect their AL MAC addresses. | All required identifiers are available. |
-| 2 | N/A | Select one Extender for isolation and define all other devices as active. | Exactly one Extender is isolated. |
+| 2 | N/A | Select one leaf Extender for isolation and define all other devices as active. | Exactly one leaf Extender is isolated and the selected device is logged. |
 | 3 | N/A | Stop and verify the selected Extender's `ieee1905_em_agent` service. | The selected service is confirmed inactive. |
 | 4 | N/A | Check the isolated Extender for new core dumps. | No new core dump is found. |
 | 5 | Start the IEEE1905 capture and record traffic for 4 minutes. | Keep the selected service stopped; keep all other Extenders active. | A complete capture is collected. |
@@ -347,7 +349,7 @@ sends no discovery packets during isolation.
 | 5 | N/A | Stop and download the IEEE1905 capture from every Extender. | All Extender IEEE1905 captures are downloaded and parseable. |
 | 6 | N/A | Validate each Extender's own capture using its AL MAC. | Every Extender sends Topology Discovery packets at valid intervals. |
 | 7 | Analyze the IEEE1905 captures from all Extenders. | N/A | No Topology Discovery packet contains the Controller AL MAC while the Controller service is stopped. |
-| 8 | Restore and verify `ieee1905_em_ctrl`. | N/A | The Controller service is active after cleanup. |
+| 8 | Restore and verify `ieee1905_em_ctrl`, then check and restore `em_ctrl` if needed. | N/A | Both Controller services are confirmed active after cleanup. |
 
 ---
 
