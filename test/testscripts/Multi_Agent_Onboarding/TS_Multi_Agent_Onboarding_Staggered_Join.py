@@ -27,6 +27,10 @@ def test_multi_agent_onboarding_staggered_join(initialize):
     report_logger.print_test("Entering test_multi_agent_onboarding_staggered_join")
     try:
         step_index = 1
+        report_logger.print_step(f"STEP {step_index}: Get Enabled Extenders ")
+        extenders = device_utils.get_enabled_extenders(initialize)
+        report_logger.print_info(f"INFO: Enabled extenders for sequential onboarding: {extenders}")
+        step_index += 1
         report_logger.print_step(f"STEP {step_index}: Get initial topology device count for controller from DataElements")
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: Retrieving and storing device index into the database for controller and enabled extenders")
@@ -64,14 +68,10 @@ def test_multi_agent_onboarding_staggered_join(initialize):
                 report_logger.print_info(f"INFO: Device ID for {device} retrieved successfully: {ids}")
         if step_passed:
             report_logger.print_success("PASS: Device IDs for controller and enabled extenders retrieved successfully.")
-        enabled_extenders = device_utils.get_enabled_extenders(initialize)
-        selected_extender = random.choice(enabled_extenders)
-        report_logger.print_info(f"INFO: Randomly selected extender for staggered onboarding: {selected_extender}")
-        onboarding_utils.perform_onboarding_and_verify(
+        step_index = onboarding_utils.perform_onboarding_and_verify(
             initialize,
-            "multi_agent_onboarding_staggered_join",
             onboarding_type="staggered",
-            extenders=[selected_extender],
+            extenders= extenders,
             step_index=step_index)
         step_index += 1
         onboarding_utils.validate_mesh_ap_configurations(initialize, step_index)

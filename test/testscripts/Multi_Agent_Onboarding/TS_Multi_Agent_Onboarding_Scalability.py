@@ -204,7 +204,7 @@ def test_multi_agent_onboarding_scalability(initialize):
                         and next_result["agent_mac"]):
                         next_agent_mac = next_result["agent_mac"]
                         break
-                (search_time,response_time, duration) = onboarding_utils.get_agent_onboarding_timestamps(capture_path,result["agent_mac"],next_agent_mac)
+                (search_time,response_time, duration) = onboarding_utils.get_agent_onboarding_timestamps(initialize,capture_path,result["agent_mac"],next_agent_mac)
                 if duration is None:
                     report_logger.print_error(f"FAIL: Search-to-ACK timing could not be measured for {result['agent']}")
                     result["onboarding_success"] = False
