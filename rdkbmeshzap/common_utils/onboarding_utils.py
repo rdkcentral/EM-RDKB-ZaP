@@ -15,12 +15,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from random import random
 import time
 from packet_analyzer.packet_dissector import *
 from packet_analyzer.message_verify import *
 from packet_analyzer.ieee1905_utils import *
 from rdkbmeshzap.common_utils import report_logger, device_utils
-
 
 def perform_onboarding_and_verify(initialize, test_name,
                                   onboarding_type="sequential", extenders=None, step_index=None):
@@ -54,7 +54,7 @@ def perform_onboarding_and_verify(initialize, test_name,
     if onboarding_type == "sequential":
         extenders = device_utils.get_enabled_extenders(initialize)
     else:
-        extenders = extenders[:1]
+        extenders = [random.choice(extenders)]
     for extender in extenders:
         if onboarding_type == "sequential":
             report_logger.print_info(f"INFO: Enabled extender: {extender}")
@@ -105,24 +105,25 @@ def perform_onboarding_and_verify(initialize, test_name,
                 updated_device_count_after_onboarding = (initialize.get_device_number_of_entries("controller", "de"))
                 if (updated_device_count_after_onboarding is not None
                     and updated_device_count_after_onboarding >= initial_device_count):
-                    report_logger.print_success(f"Updated device count after onboarding {extender} {updated_device_count_after_onboarding}")
+                    report_logger.print_success(f"PASS: Updated device count after onboarding {extender} {updated_device_count_after_onboarding}")
                     initial_device_count = updated_device_count_after_onboarding
                     break
                 else:
-                    report_logger.print_error(f"Failed to get updated device count for controller after onboarding {extender}")
+                    report_logger.print_error(f"FAIL: Failed to get updated device count for controller after onboarding {extender}")
         else:
             updated_device_count_after_onboarding = (initialize.get_device_number_of_entries("controller", "de"))
             if (updated_device_count_after_onboarding is not None
                 and updated_device_count_after_onboarding >= initial_device_count):
-                report_logger.print_success(f"Updated device count after onboarding 2nd extender: {updated_device_count_after_onboarding}")
+                report_logger.print_success(f"PASS: Updated device count after onboarding 2nd extender: {updated_device_count_after_onboarding}")
             else:
-                report_logger.print_error("Failed to get updated device count for controller after onboarding 2nd extender")
-        step_index += 1
+                report_logger.print_error(f"FAIL: Failed to get updated device count for controller after onboarding 2nd extender")
+    time.sleep(30)
+    step_index += 1
     report_logger.print_step(f"Step {step_index}: Stop packet capture on the controller")
     device_utils.stop_and_collect_capture(initialize, "controller", capture_name)
     time.sleep(10)
     step_index += 1
-    report_logger.print_step(f"Step {step_index}: Analyze the captured packets to verify the presence of a Topology Notification message with a Client Association Event")
+    report_logger.print_step(f"Step {step_index}: Analyze the captured packets to verify the presence of EasyMesh messages and their expected counts")
     pcap_local_dir = initialize.read_from_database("controller", "pcap_local_dir")
     pcap_path = f"{pcap_local_dir}/{capture_name}"
     reassembled = reassemble_packets(pcap_path)
@@ -131,7 +132,7 @@ def perform_onboarding_and_verify(initialize, test_name,
         report_logger.print_error("FAIL: Failed to retrieve AL MAC address of the Controller")
         return
     else:
-        report_logger.print_info(f"AL MAC address of the Controller: {controller_al_mac}")
+        report_logger.print_info(f"INFO: AL MAC address of the Controller: {controller_al_mac}")
     messages = [MSG_TYPE_AP_AUTOCONFIG_SEARCH,
         MSG_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
         MSG_TYPE_AP_AUTOCONFIGURATION_WSC,
@@ -146,11 +147,11 @@ def perform_onboarding_and_verify(initialize, test_name,
         payloads = check_message_presence(reassembled, msg_type)
         message_count = len(payloads) if payloads else 0
         if message_count >= minimum_count:
-            report_logger.print_success(f"PASS: {message_name} count is >= greater than {minimum_count}. Count: {message_count}")
+            report_logger.print_success(f"PASS: {message_name} count is  greater than or equal to {minimum_count}. Count: {message_count}")
         else:
-            report_logger.print_error(f"FAIL: {message_name} count is {message_count}. Expected count greater than {minimum_count}")
+            report_logger.print_error(f"FAIL: {message_name} count is {message_count}. Expected count greater than or equal to {minimum_count}")
             all_messages_valid = False
     if all_messages_valid:
-        report_logger.print_success("PASS: All EasyMesh message counts are greater than 3")
+        report_logger.print_success("PASS: All EasyMesh message counts are greater than or equal to 3")
     else:
-        report_logger.print_error("FAIL: One or more EasyMesh message counts are not greater than 3")
+        report_logger.print_error("FAIL: One or more EasyMesh message counts are not greater than or equal to 3")
