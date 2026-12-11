@@ -887,8 +887,7 @@ class FeatureInterfaceCLI(DatabaseModule,
             if client_username == "root"
             else (
                 f"printf '%s\\n' {shlex.quote(client_password)} | "
-                f"sudo -S -p '' sh -c "
-                f"\"nmcli device wifi rescan ifname {shlex.quote(wifi_interface)}\""
+                f"sudo -S -p '' nmcli device wifi rescan ifname {shlex.quote(wifi_interface)}"
             )
         )
         output, error = connection_obj.execute_command(
@@ -989,30 +988,4 @@ class FeatureInterfaceCLI(DatabaseModule,
         if error:
             raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         return str(output).strip()
-
-    def nmcli_scan(self, device: str) -> str:
-        """
-        Perform an nmcli scan on the specified device.
-        """
-        zi_logger.print_context()
-        client_username = self.db_obj.read_from_database(device, "username")
-        client_password = self.db_obj.read_from_database(device, "password")
-        wifi_interface = self.db_obj.read_from_database(device, "data_iface")
-        connection = self.db_obj.read_from_database(device, 'connection')
-        connection_obj = self.get_connection_module_object(connection)
-        zi_logger.log("Executing nmcli scan command")
-        command_scan = (
-            f"nmcli device wifi rescan ifname {shlex.quote(wifi_interface)}"
-            if client_username == "root"
-            else (
-                f"printf '%s\\n' {shlex.quote(client_password)} | "
-                f"sudo -S -p '' sh -c "
-                f"\"nmcli device wifi rescan ifname {shlex.quote(wifi_interface)}\""
-            )
-        )
-        output, error = connection_obj.execute_command(
-            device, command_scan, return_stderr=True, timeout=30
-        )
-        if error:
-            raise RuntimeError(f"nmcli scan command failed on {device}: {error.strip()}")
     
