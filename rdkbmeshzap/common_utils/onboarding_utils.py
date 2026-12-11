@@ -20,7 +20,7 @@ import time
 from packet_analyzer.packet_dissector import *
 from packet_analyzer.message_verify import *
 from packet_analyzer.ieee1905_utils import *
-from rdkbmeshzap.common_utils import report_logger, device_utils
+from rdkbmeshzap.common_utils import report_logger, device_utils, test_environment_checks
 
 def perform_onboarding_and_verify(initialize, test_name,
                                   onboarding_type="sequential", extenders=None, step_index=None):
@@ -242,3 +242,31 @@ def get_agent_onboarding_timestamps(initialize,pcap_path: str,agent_mac: str,nex
     duration = response_timestamp - search_timestamp
     report_logger.print_info(f"Agent {agent_mac} onboarding duration: {duration:.3f} seconds")
     return search_timestamp, response_timestamp, duration
+
+def validate_mesh_ap_configurations(initialize, step_index):
+    """
+    Syntax: validate_mesh_ap_configurations(initialize, test_name, step_index)
+    Description: Validate the mesh AP configurations on all enabled extenders in the testbed. This includes checking for the presence of mld0 VAPs, mesh and IoT VAPs, mld0 links to private VAPs, mesh backhaul interfaces, extender parent connections, and mesh service status. Logs the results of each validation step.
+    Parameters: initialize - Testbed interface,
+                test_name - Name of the test case, used for logging,
+                step_index - Starting step number for test execution logging.
+    Return Value: None. Logs the results of each validation step and reports failures if any configuration is not as expected.
+    Example: validate_mesh_ap_configurations(initialize, "EM_MultiAgentOnboarding_ControllerStability4Agents", step_index=1)
+    """
+    report_logger.print_step(f"Step {step_index}: Verify mld0 VAP is created on all enabled APs in the testbed")
+    test_environment_checks.validate_mld0_vap_configurations(initialize,show_title=False)
+    step_index += 1
+    report_logger.print_step(f"Step {step_index}: Verify mesh and IoT VAPs are created on all enabled APs in the testbed")
+    test_environment_checks.validate_mesh_and_iot_vap_configurations(initialize,show_title=False)
+    step_index += 1
+    report_logger.print_step(f"Step {step_index}: Verify mld0 links to private VAPs are created on all enabled APs in the testbed")
+    test_environment_checks.validate_mld0_links_to_private_vaps(initialize,show_title=False)
+    step_index += 1
+    report_logger.print_step(f"Step {step_index}: Verify mesh backhaul interfaces are created on all enabled APs in the testbed")
+    test_environment_checks.verify_mesh_backhaul_interfaces(initialize,show_title=False)
+    step_index += 1
+    report_logger.print_step(f"Step {step_index}: Verify extender parent connection is established on all enabled APs in the testbed")
+    test_environment_checks.validate_extender_parent_connections(initialize,show_title=False)
+    step_index += 1
+    report_logger.print_step(f"Step {step_index}: Verify mesh service status is UP on all enabled APs in the testbed")
+    test_environment_checks.validate_mesh_service_status(initialize,show_title=False)

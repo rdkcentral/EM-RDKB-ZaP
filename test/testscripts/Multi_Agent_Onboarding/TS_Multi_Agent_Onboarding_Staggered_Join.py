@@ -73,5 +73,7 @@ def test_multi_agent_onboarding_staggered_join(initialize):
             onboarding_type="staggered",
             extenders=[selected_extender],
             step_index=step_index)
+        step_index += 1
+        onboarding_utils.validate_mesh_ap_configurations(initialize, step_index)
     finally:
         report_logger.print_test("Exiting test_multi_agent_onboarding_staggered_join")

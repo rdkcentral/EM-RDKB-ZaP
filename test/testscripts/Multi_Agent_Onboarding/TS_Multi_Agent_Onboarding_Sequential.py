@@ -26,5 +26,7 @@ def test_multi_agent_sequential_onboarding(initialize):
     try:
         step_index = 1
         onboarding_utils.perform_onboarding_and_verify(initialize,"multi_agent_sequential_onboarding",onboarding_type="sequential", step_index=step_index)
+        step_index += 1
+        onboarding_utils.validate_mesh_ap_configurations(initialize, step_index)
     finally:
         report_logger.print_test("Exiting test_multi_agent_sequential_onboarding")

@@ -144,7 +144,7 @@ def retrieve_and_store_runtime_data(initialize):
         report_logger.print_error(f"FAIL: Radio MAC retrieval and storage failed: {e}")
         return False
 
-def validate_mld0_vap_configurations(initialize):
+def validate_mld0_vap_configurations(initialize,show_title=True):
     """
     Syntax: validate_mld0_vap_configurations(initialize)
     Description: Validate the mld0 interface and default SSID on all enabled devices.
@@ -152,7 +152,8 @@ def validate_mld0_vap_configurations(initialize):
     Return Value: True when all enabled devices have the expected mld0 configuration.
     Example: validate_mld0_vap_configurations(initialize)
     """
-    report_logger.print_title("Environment Check 1: Validate mld0 VAP configurations on all enabled devices")
+    if show_title:  
+        report_logger.print_title("Environment Check 1: Validate mld0 VAP configurations on all enabled devices")
     validation_result = True
     expected_ssid = initialize.read_from_database("controller", "default_ssid")
     if not expected_ssid:
@@ -177,7 +178,7 @@ def validate_mld0_vap_configurations(initialize):
         report_logger.print_success("PASS: mld0 interface validation completed for all enabled devices")
     return validation_result
 
-def validate_mesh_and_iot_vap_configurations(initialize):
+def validate_mesh_and_iot_vap_configurations(initialize,show_title=True):
     """
     Syntax: validate_mesh_and_iot_vap_configurations(initialize)
     Description: Validate mesh and IoT VAP interfaces and SSIDs on all enabled devices.
@@ -185,7 +186,8 @@ def validate_mesh_and_iot_vap_configurations(initialize):
     Return Value: True when all expected mesh and IoT VAPs are valid.
     Example: validate_mesh_and_iot_vap_configurations(initialize)
     """
-    report_logger.print_title("Environment Check 2: Validate mesh and IoT VAP configurations on all enabled devices")
+    if show_title:
+        report_logger.print_title("Environment Check 2: Validate mesh and IoT VAP configurations on all enabled devices")
     devices = ["controller"] + device_utils.get_enabled_extenders(initialize)
     mesh_ssid = initialize.read_from_database("controller", "mesh_backhaul_ssid")
     iot_ssid = initialize.read_from_database("controller", "iot_ssids")
@@ -214,15 +216,16 @@ def validate_mesh_and_iot_vap_configurations(initialize):
             report_logger.print_success(f"PASS: {device}: All mesh and IoT VAP interfaces are valid")
     return validation_result
 
-def validate_mld0_links_to_private_vaps(initialize):
+def validate_mld0_links_to_private_vaps(initialize, show_title=True):
     """
-    Syntax: validate_mld0_links_to_private_vaps(initialize)
+    Syntax: validate_mld0_links_to_private_vaps(initialize, show_title=True)
     Description: Validate mld0 link IDs and map each link MAC to a private VAP.
     Parameters: initialize - Testbed initialization and device interface.
     Return Value: True when all mld0 links map to private VAPs on enabled devices.
     Example: validate_mld0_links_to_private_vaps(initialize)
     """
-    report_logger.print_title("Environment Check 3: Validate mld0 links mapped to private VAPs on all enabled devices")
+    if show_title:
+        report_logger.print_title("Environment Check 3: Validate mld0 links mapped to private VAPs on all enabled devices")
     expected_link_ids = {0, 1, 2}
     validation_result = True
     for device in ["controller"] + device_utils.get_enabled_extenders(initialize):
@@ -258,15 +261,16 @@ def validate_mld0_links_to_private_vaps(initialize):
         report_logger.print_success("PASS: mld0 links map correctly to private VAPs in all enabled devices")
     return validation_result
 
-def verify_mesh_backhaul_interfaces(initialize):
+def verify_mesh_backhaul_interfaces(initialize, show_title=True):
     """
-    Syntax: verify_mesh_backhaul_interfaces(initialize)
+    Syntax: verify_mesh_backhaul_interfaces(initialize, show_title=True)
     Description: Validate mesh backhaul interface presence, type, and 4-address mode.
     Parameters: initialize - Testbed initialization and device interface.
     Return Value: True when mesh backhaul interfaces are valid on all enabled devices.
     Example: verify_mesh_backhaul_interfaces(initialize)
     """
-    report_logger.print_title("Environment Check 4: Validate mesh backhaul interfaces on all enabled devices")
+    if show_title:
+        report_logger.print_title("Environment Check 4: Validate mesh backhaul interfaces on all enabled devices")
     extenders = device_utils.get_enabled_extenders(initialize)
     validation_result = True
     if not extenders:
@@ -303,7 +307,7 @@ def validate_extender_parent_connections(
     initialize,
     extenders: list[str] | None = None,
     iw_dev_snapshot: dict[str, dict[str, dict[str, str]]] | None = None,
-    return_parent_map: bool = False,
+    return_parent_map: bool = False,show_title: bool = True
     ) -> bool | dict[str, str] | None:
     """
     Syntax: validate_extender_parent_connections(initialize, extenders=None, iw_dev_snapshot=None, return_parent_map=False)
@@ -315,7 +319,8 @@ def validate_extender_parent_connections(
                   (empty when no Extenders are configured) or None on failure.
     Example: validate_extender_parent_connections(initialize, return_parent_map=True)
     """
-    report_logger.print_title("Environment Check 5: Validate parent-device connections for all enabled extenders")
+    if show_title:
+        report_logger.print_title("Environment Check 5: Validate parent-device connections for all enabled extenders")
     if extenders is None:
         extenders = device_utils.get_enabled_extenders(initialize)
     if not extenders:
@@ -351,7 +356,7 @@ def validate_extender_parent_connections(
         return parent_by_extender if validation_result else None
     return validation_result
 
-def validate_mesh_service_status(initialize):
+def validate_mesh_service_status(initialize, show_title=True):
     """
     Syntax: validate_mesh_service_status(initialize)
     Description: Validate required mesh services on the controller and enabled extenders.
@@ -359,7 +364,8 @@ def validate_mesh_service_status(initialize):
     Return Value: True when mesh service validation completes successfully.
     Example: validate_mesh_service_status(initialize)
     """
-    report_logger.print_title("Environment Check 6: Validate mesh services on all enabled devices")
+    if show_title:
+        report_logger.print_title("Environment Check 6: Validate mesh services on all enabled devices")
     validation_result = True
     report_logger.print_info("INFO: Validating services on controller")
     if device_utils.verify_controller_services(initialize) is False:
