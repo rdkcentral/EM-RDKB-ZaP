@@ -864,8 +864,7 @@ class FeatureInterfaceCLI(DatabaseModule,
             if client_username == "root"
             else (
                 f"printf '%s\\n' {shlex.quote(client_password)} | "
-                f"sudo -S -p '' sh -c "
-                f"\"nmcli device wifi rescan ifname {shlex.quote(wifi_interface)}\""
+                f"sudo -S -p '' nmcli device wifi rescan ifname {shlex.quote(wifi_interface)}"
             )
         )
         output, error = connection_obj.execute_command(

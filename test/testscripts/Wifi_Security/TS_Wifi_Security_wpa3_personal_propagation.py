@@ -24,7 +24,7 @@ def test_wifi_security_wpa3_personal_propagation(initialize, common_setup):
     """
     Test case for verifying WPA3 Personal security propagation.
     """
-    step_index = 1
+    step_index = 0
     security_mode_to_verify = "WPA3"
     report_logger.print_test(f"Entering test_wifi_security_wpa3_personal_propagation")
     try:
@@ -32,8 +32,7 @@ def test_wifi_security_wpa3_personal_propagation(initialize, common_setup):
             (initial_security_mode, supported_sec_modes, wifi_client_device,
              device_bssids) = common_setup
         except Exception as error:
-            report_logger.print_error(
-                f"ERROR: Failed to unpack Wi-Fi security test setup: {error}")
+            report_logger.print_error(f"FAIL: Failed to unpack Wi-Fi security test setup: {error}")
             return
         if initial_security_mode == "WPA3 Personal":
             report_logger.print_info("INFO: Security mode is already WPA3 Personal.")
@@ -49,13 +48,13 @@ def test_wifi_security_wpa3_personal_propagation(initialize, common_setup):
                 initialize.set_security_mode("controller", "WPA3 Personal")
                 report_logger.print_success(f"PASS: Successfully set security mode to WPA3 Personal")
             except Exception as e:
-                report_logger.print_error(f"ERROR: Failed to set security mode: {e}")
+                report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation for WPA3 Personal security")
         verified_bssid = verify_security_mode_propagation(initialize, device_bssids, security_mode_to_verify, wifi_client_device, step_index)
         if not verified_bssid:
-            report_logger.print_error("ERROR: no devices updated with WPA3 Personal security mode.")
+            report_logger.print_error("FAIL: no devices updated with WPA3 Personal security mode.")
             return
         else:
             step_index += 1
