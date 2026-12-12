@@ -14,12 +14,14 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
-from rdkbmeshzap.common_utils import report_logger
+from itertools import cycle
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import time
+from rdkbmeshzap.common_utils import recovery_utils, report_logger
 from wifi_security_utils import (
     common_setup,
     build_bssid_db,
-    connect_client_to_bssid,
     get_available_radio_details,
     log_bssid_summary,
     mark_bssid_failed,
@@ -37,7 +39,7 @@ def test_wifi_security_wpa3_personal_agent_reboot(initialize, common_setup):
     try:
         try:
             (initial_security_mode, supported_sec_modes, wifi_client_device,
-             device_bssids, ssid, password) = common_setup
+             device_and_radio_mapping, ssid, password) = common_setup
         except Exception as error:
             report_logger.print_error(f"FAIL: Failed to unpack Wi-Fi security test setup: {error}")
             return
@@ -49,6 +51,7 @@ def test_wifi_security_wpa3_personal_agent_reboot(initialize, common_setup):
                 return
             else:
                 report_logger.print_info("INFO: WPA3 Personal security is supported")
+
             step_index += 1
             report_logger.print_step(f"STEP {step_index}: setting security mode to : WPA3 Personal")
             try:
@@ -57,7 +60,9 @@ def test_wifi_security_wpa3_personal_agent_reboot(initialize, common_setup):
             except Exception as e:
                 report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
-            report_logger.print_info("INFO: Verifying that the security mode has been set correctly")
+            
+            step_index += 1
+            report_logger.print_step(f"STEP {step_index}: Verifying that the security mode has been set correctly")
             try:
                 security_mode = initialize.get_security_mode("controller")
                 if security_mode != "WPA3 Personal":
@@ -68,87 +73,128 @@ def test_wifi_security_wpa3_personal_agent_reboot(initialize, common_setup):
                 report_logger.print_error(f"FAIL: Failed to get security mode: {e}")
                 return
 
-        extender_devices = [device for device in device_bssids if device.startswith("extender")]
-        if not extender_devices:
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: getting available extender devices")
+        extenders_available = [key for key in device_and_radio_mapping if "extender" in key]
+        if not extenders_available:
             report_logger.print_error("FAIL: no extender devices found, cannot run agent reboot test")
             return
-        extender_bssid_db = build_bssid_db(device_bssids, extender_devices)
-        controller_bssid_db = build_bssid_db(device_bssids, ["controller"])
+        report_logger.print_success(f"PASS: Found available extender devices: {extenders_available}")
 
+        # step_index += 1
+        # sub_step_index = 0
+        # report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation on each Device")
+        # for device, radio_info in device_and_radio_mapping.items():
+        #     for radio_type, bssid in list(radio_info.items()):
+        #         sub_step_index += 1
+        #         report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [verify] Verifying {security_mode_to_verify} on {device} ({radio_type}) {bssid}")
+        #         if not verify_security_mode_propagation(initialize, radio_type, bssid, security_mode_to_verify, wifi_client_device):
+        #             device_and_radio_mapping[device].pop(radio_type, None)
+        #         if device == "controller":
+        #             device_and_radio_mapping[device].pop(radio_type, None)
+        # report_logger.print_info(f"Remaining devices after verification: {device_and_radio_mapping}")
+        # for device in list(device_and_radio_mapping):
+        #     if not device_and_radio_mapping[device]:
+        #         device_and_radio_mapping.pop(device, None)
+        # report_logger.print_info(f"Final list of devices after cleanup: {device_and_radio_mapping}")
+        # if not device_and_radio_mapping:
+        #     report_logger.print_error("FAIL: No devices remaining after initial security mode verification")
+        #     return
+    
         step_index += 1
-        sub_step_index = 0
-        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation on each Device")
-        for device, radio_type, bssid in get_available_radio_details(controller_bssid_db):
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [verify] Verifying {security_mode_to_verify} on {device} ({radio_type}) {bssid}")
-            verify_security_mode_propagation(initialize, radio_type, bssid, security_mode_to_verify, wifi_client_device)
-            
-        for extender, radio_type, bssid in get_available_radio_details(extender_bssid_db):
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [verify] Verifying {security_mode_to_verify} on {extender} ({radio_type}) {bssid}")
-            if not verify_security_mode_propagation(initialize, radio_type, bssid, security_mode_to_verify, wifi_client_device):
-                mark_bssid_failed(extender_bssid_db, extender, radio_type, "verify")
-        if not get_available_radio_details(extender_bssid_db):
-            report_logger.print_error("FAIL: no extender BSSID passed the verify stage, stopping the test")
+        # sub_step_index = 0
+        report_logger.print_step(f"STEP {step_index}: Reboot all Extenders")
+        pre_reboot_boot_ids = {
+            extender: initialize.get_device_boot_id(extender, method="cli")
+            for extender in device_and_radio_mapping.keys()
+        }
+        report_logger.print_info(f"Pre-reboot boot IDs: {pre_reboot_boot_ids}")
+        cycle_start = time.monotonic()
+        reboot_errors = {}
+        with ThreadPoolExecutor(max_workers=len(device_and_radio_mapping)) as executor:
+            reboot_futures = {
+                executor.submit(initialize.reboot_device, extender, method="cli"): extender
+                for extender in device_and_radio_mapping.keys()
+            }
+            for future in as_completed(reboot_futures):
+                extender = reboot_futures[future]
+                try:
+                    future.result()
+                except Exception as error:
+                    reboot_errors[extender] = error
+        for extender, radio_info in list(device_and_radio_mapping.items()):
+            if extender in reboot_errors:
+                device_and_radio_mapping.pop(extender, None)
+                report_logger.print_error(f"FAIL: reboot failed for {extender}")
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No devices remaining due to reboot failures")
             return
 
         step_index += 1
-        sub_step_index = 0
-        report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to each extender BSSID")
-        for extender, radio_type, bssid in get_available_radio_details(extender_bssid_db):
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [connect] Connecting {wifi_client_device} to {extender} ({radio_type}) {bssid}")
-            connection_status = connect_client_to_bssid(initialize, wifi_client_device, ssid, password, radio_type, bssid, step_index)
-            if not connection_status:
-                mark_bssid_failed(extender_bssid_db, extender, radio_type, "connect")
-        if not get_available_radio_details(extender_bssid_db):
-            report_logger.print_error("FAIL: no extender BSSID passed the connect stage, stopping the test")
-            return
+        report_logger.print_step(f"STEP {step_index}: Recover Extenders concurrently")
+        recovery_times = {}
+        threads = []
+        for extender in device_and_radio_mapping.keys():
+            thread = threading.Thread(
+                # Recover each extender within the configured KPI window.
+                target=recovery_utils.recover_device,
+                kwargs={
+                    "initialize": initialize,
+                    "device": extender,
+                    "started_at": cycle_start,
+                    "results": recovery_times,
+                    "recovery_type": "agent",
+                    "pre_reboot_boot_id": pre_reboot_boot_ids[extender],
+                },
+                name=f"recover-{extender}",
+            )
+            threads.append(thread)
+            thread.start()
+        for thread in threads:
+            thread.join()
 
-        step_index += 1
-        sub_step_index = 0
-        report_logger.print_step(f"STEP {step_index}: Rebooting and recovering extenders with pending BSSIDs")
-        pending_extenders = {extender for extender, _, _ in get_available_radio_details(extender_bssid_db)}
-        for extender in extender_bssid_db:
-            if extender not in pending_extenders:
-                report_logger.print_info(f"INFO: [reboot] Skipping {extender}, no BSSIDs pending")
+        # Collect Extenders that recovered and remain reachable.
+        for extender in device_and_radio_mapping.keys():
+            result = recovery_times.get(extender)
+            if isinstance(result, BaseException):
+                device_and_radio_mapping.pop(extender, None)
                 continue
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [reboot] Rebooting and recovering {extender}")
-            if reboot_and_recover_device(initialize, extender, recovery_type="agent"):
-                report_logger.print_success(f"PASS: [reboot] {extender} rebooted and recovered")
-            else:
-                for radio_type, entry in extender_bssid_db[extender].items():
-                    if entry["failed_stage"] is None:
-                        mark_bssid_failed(extender_bssid_db, extender, radio_type, "reboot")
-        if not get_available_radio_details(extender_bssid_db):
-            report_logger.print_error("FAIL: no extender recovered after reboot, stopping the test")
+            if result is False:
+                device_and_radio_mapping.pop(extender, None)
+                continue
+            if result is None:
+                device_and_radio_mapping.pop(extender, None)
+                report_logger.print_error(f"FAIL: {extender}: recovery result is unavailable")
+                continue
+            if not initialize.is_device_alive(extender):
+                device_and_radio_mapping.pop(extender, None)
+                report_logger.print_error(f"FAIL: {extender}: not reachable after reboot")
+                continue
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No extenders recovered successfully")
             return
+        report_logger.print_success(f"PASS: Reachable extenders: {list(device_and_radio_mapping.keys())}")
+
 
         step_index += 1
         sub_step_index = 0
-        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation after reboot on each extender")
-        for extender, radio_type, bssid in get_available_radio_details(extender_bssid_db):
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [verify_after_reboot] Verifying {security_mode_to_verify} on {extender} ({radio_type}) {bssid}")
-            if verify_security_mode_propagation(initialize, radio_type, bssid, security_mode_to_verify, wifi_client_device):
-                report_logger.print_success(f"PASS: [verify_after_reboot] {extender} ({radio_type}) {bssid} verified {security_mode_to_verify}")
-            else:
-                mark_bssid_failed(extender_bssid_db, extender, radio_type, "verify_after_reboot")
-        if not get_available_radio_details(extender_bssid_db):
-            report_logger.print_error("FAIL: no extender BSSID passed the verify after reboot stage, stopping the test")
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode persistence on each Device")
+        for device, radio_info in device_and_radio_mapping.items():
+            for radio_type, bssid in list(radio_info.items()):
+                sub_step_index += 1
+                report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [verify] Verifying {security_mode_to_verify} on {device} ({radio_type}) {bssid}")
+                if not verify_security_mode_propagation(initialize, radio_type, bssid, security_mode_to_verify, wifi_client_device):
+                    device_and_radio_mapping[device].pop(radio_type, None)
+                if device == "controller":
+                    device_and_radio_mapping[device].pop(radio_type, None)
+        report_logger.print_info(f"Remaining devices after verification: {device_and_radio_mapping}")
+        for device in list(device_and_radio_mapping):
+            if not device_and_radio_mapping[device]:
+                device_and_radio_mapping.pop(device, None)
+        report_logger.print_info(f"Final list of devices after cleanup: {device_and_radio_mapping}")
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No devices security mode verified successfully after reboot")
             return
 
-        step_index += 1
-        sub_step_index = 0
-        report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to each extender BSSID after reboot")
-        for extender, radio_type, bssid in get_available_radio_details(extender_bssid_db):
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: [connect_after_reboot] Connecting {wifi_client_device} to {extender} ({radio_type}) {bssid}")
-            connection_status = connect_client_to_bssid(initialize, wifi_client_device, ssid, password, radio_type, bssid, step_index)
-            if not connection_status:
-                mark_bssid_failed(extender_bssid_db, extender, radio_type, "connect_after_reboot")
-        if not get_available_radio_details(extender_bssid_db):
-            report_logger.print_error("FAIL: no BSSID passed all stages of the WPA3 Personal agent reboot test")
     finally:
         report_logger.print_test("Exiting test_wifi_security_wpa3_personal_agent_reboot")

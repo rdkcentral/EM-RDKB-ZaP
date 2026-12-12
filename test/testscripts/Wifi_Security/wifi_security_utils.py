@@ -128,7 +128,7 @@ def verify_security_mode_propagation(initialize, radio_type, bssid, expected_sec
                     time.sleep(60)
                     continue
                 else:
-                    report_logger.print_error(f"FAIL: {radio_type} security mode verification failed. Expected: '{expected_security_mode}', Actual: '{actual_security_mode}'")
+                    report_logger.print_error(f"FAIL: security mode verification failed for the bssid {bssid}. Expected: '{expected_security_mode}', Actual: '{actual_security_mode}'")
                     return False
             except Exception as error:
                 if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
@@ -139,7 +139,7 @@ def verify_security_mode_propagation(initialize, radio_type, bssid, expected_sec
                     time.sleep(60)
                     continue
                 else:
-                    report_logger.print_error(f"FAIL: Failed to verify security mode for {radio_type} [{bssid}] after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {error}")
+                    report_logger.print_error(f"FAIL: Failed to verify security mode for the bssid {bssid} after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {error}")
                     return False
 
 def connect_client_to_bssid(initialize, wifi_client_device, ssid, password, radio_type, bssid, step_index):
@@ -197,6 +197,7 @@ def reboot_and_recover_device(initialize, device, recovery_type):
     recovery_result = {}
     cycle_start = time.monotonic()
     try:
+        pre_reboot_boot_id = initialize.get_device_boot_id("controller", method="cli")
         initialize.reboot_device(device,method = "cli")
         report_logger.print_success(f"PASS: Successfully rebooted the device : {device}")
     except Exception as e:
@@ -205,7 +206,7 @@ def reboot_and_recover_device(initialize, device, recovery_type):
     report_logger.print_info(f"INFO: Waiting for the device {device} to recover")
     time.sleep(3)
     try:
-        recover_status = recover_device(initialize, device, cycle_start, recovery_result, recovery_type)
+        recover_status = recover_device(initialize, device, cycle_start, recovery_result, recovery_type, pre_reboot_boot_id=pre_reboot_boot_id)
     except Exception as e:
         report_logger.print_error(f"FAIL: Failed to recover the device: {e}")
         return False
