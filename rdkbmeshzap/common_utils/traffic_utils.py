@@ -23,33 +23,25 @@ import time
 def select_wifi_clients(initialize):
     """
     Syntax: select_wifi_clients(initialize)
-    Description: Retrieve the enabled Wi-Fi clients and randomly select one client each from the controller and Extender-1, if available.
-    Parameters: initialize - Testbed interface.
-    Return Value: List of selected Wi-Fi clients (one controller client and one extender client, if available).
-    Example: select_wifi_clients(initialize)
+    Description:
+        Retrieve enabled Wi-Fi clients and randomly select one client from each available node (Controller and Extenders).
+    Parameters:
+        initialize: Testbed interface.
+    Return Value:
+        List of randomly selected Wi-Fi clients, one per available node.
+    Example:
+        select_wifi_clients(initialize)
     """
     clients = device_utils.get_enabled_clients(initialize)
-    controller_clients = [
-        client for client in clients
-        if "controller_wlan_client" in client]
-    extender_clients = [
-        client for client in clients
-        if "extender1_wlan_client" in client]
-    report_logger.print_info(f"INFO: Available controller clients: {controller_clients}")
-    report_logger.print_info(f"INFO: Available extender clients: {extender_clients}")
-    selected_clients = []
-    if controller_clients:
-        selected = random.choice(controller_clients)
-        selected_clients.append(selected)
-        report_logger.print_info(f"INFO: Selected controller client: {selected}")
-    else:
-        report_logger.print_error("FAIL: No controller WLAN clients available")
-    if extender_clients:
-        selected = random.choice(extender_clients)
-        selected_clients.append(selected)
-        report_logger.print_info(f"INFO: Selected extender client: {selected}")
-    else:
-        report_logger.print_error("FAIL: No extender WLAN clients available")
+    node_clients = {}
+    for client in clients:
+        if "_wlan_client" in client:
+            node = client.split("_wlan_client")[0]
+            node_clients.setdefault(node, []).append(client)
+    selected_clients = [
+        random.choice(clients)
+        for clients in node_clients.values()]
+    report_logger.print_info(f"Selected Wi-Fi clients for testing: {selected_clients}")
     return selected_clients
 
 def connect_and_verify_clients(initialize, selected_clients):
@@ -113,14 +105,14 @@ def run_udp_traffic(initialize, client, direction,mode=None):
         report_logger.print_info(f"INFO: Controller IP: {server_ip}")
         time.sleep(5)
         # Remove previous server log
-        initialize.execute_command("controller", f"rm -f {server_log}")
+        initialize.remove_file("controller", server_log)
         # Start iperf server
         report_logger.print_info(f"INFO: Starting UDP iperf server for {direction}")
         initialize.start_iperf_server("controller", server_ip, server_log)
         server_started = True
         time.sleep(5)
         # Remove previous client log
-        initialize.execute_command(client, f"rm -f {client_log}")
+        initialize.remove_file(client, client_log)
         time.sleep(5)
         # Start iperf client
         report_logger.print_info(f"INFO: Starting UDP {direction} traffic for {client}")
@@ -131,7 +123,11 @@ def run_udp_traffic(initialize, client, direction,mode=None):
         time.sleep(30)
         # Read and validate iperf output
         report_logger.print_info(f"INFO: Reading UDP {direction} iperf log for {client}")
-        log_output = initialize.execute_command( client, f"cat {client_log}")
+        try:
+            log_output = initialize.view_file( client, client_log)
+        except Exception as error:
+             report_logger.print_error(f"FAIL: Reading UDP {direction} iperf log failed for {client}: {error}")
+             return False
         if validate_udp_iperf_output(log_output, client):
             report_logger.print_success(f"PASS: UDP {direction} traffic validation successful for {client}")
         else:
@@ -245,8 +241,8 @@ def run_tcp_traffic(initialize, client, direction, mode=None):
         server_ip = initialize.read_from_database("controller", "bridge_ip")
         if not client_ip or not server_ip:
             traffic_passed = False
-        initialize.execute_command("controller", f"rm -f {server_log}")
-        initialize.execute_command(client, f"rm -f {client_log}")
+        initialize.remove_file("controller", server_log)
+        initialize.remove_file(client, client_log)
         initialize.start_iperf_server("controller", server_ip, server_log)
         server_started = True
         initialize.start_iperf_client(
@@ -267,7 +263,11 @@ def run_tcp_traffic(initialize, client, direction, mode=None):
             initialize.stop_iperf_server("controller")
     if client_started:
         report_logger.print_info(f"INFO: Reading TCP {direction} iperf log for {client}.")
-        log_output = initialize.execute_command(client, f"cat {client_log}")
+        try:
+            log_output = initialize.view_file(client, client_log)
+        except Exception as error:
+            report_logger.print_error(f"FAIL:Reading TCP {direction} iperf log failed for {client}: {error}")
+            return False
         if not validate_tcp_iperf_output(log_output, client):
             traffic_passed = False
     else:
