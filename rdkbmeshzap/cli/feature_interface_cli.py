@@ -547,12 +547,9 @@ class FeatureInterfaceCLI(DatabaseModule,
         zi_logger.print_context()
         return 'MLD with links:' in iw_dev_interfce_info
 
-    def get_operating_channel(self,
-                            device: str,
-                            band: str) -> int:
+    def get_operating_channel(self, device: str, band: str,center_channel: bool = False) -> int:
         """
         Get the operating channel for the specified band.
-
         Args:
             device: Device name.
             band: '2.4', '5', or '6'
@@ -560,32 +557,33 @@ class FeatureInterfaceCLI(DatabaseModule,
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
-        band_filters = {
-            "2.4": "$4 >= 2400 && $4 <= 2483.5",
-            "5": "$4 >= 5000 && $4 <= 5900",
-            "6": "$4 >= 5925 && $4 <= 7125"
-        }
-        if band not in band_filters:
+        band_ranges = {"2.4": (2400, 2483.5), "5": (5000, 5900), "6": (5925, 7125)}
+        if band not in band_ranges:
             raise ValueError(f"Unsupported band: {band}")
-        command = (
-            f"iw dev mld0 info | "
-            f"awk -F'[ ()]+' '/channel/ && {band_filters[band]} {{print $3}}'"
-        )
-        output, error = connection_obj.execute_command(
-            device, command,
-            return_stderr=True
-        )
+        command = "iw dev mld0 info"
+        output, error = connection_obj.execute_command(device, command,return_stderr=True)
         if error:
-            raise RuntimeError(
-                f"Command execution failed: {command}. stderr: {error.strip()}"
-            )
-        output = output.strip()
-        if not output:
-            raise RuntimeError(
-                f"No operating channel found for band {band} on device {device}. "
-                f"Command: {command}"
-            )
-        return int(output)
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        minimum_frequency, maximum_frequency = band_ranges[band]
+        for line in output.splitlines():
+            channel_match = re.search(r"\bchannel\s+(\d+)\s+\((\d+) MHz\)", line)
+            if channel_match is None:
+                continue
+            primary_channel = int(channel_match.group(1))
+            primary_frequency = int(channel_match.group(2))
+            if not minimum_frequency <= primary_frequency <= maximum_frequency:
+                continue
+            if band == "2.4" or not center_channel:
+                return primary_channel
+            center_match = re.search(r"\bcenter1:\s*(\d+) MHz", line)
+            if center_match is None:
+                raise RuntimeError(f"No center frequency found for band {band} on device {device}: {line.strip()}")
+            frequency_base = 5000 if band == "5" else 5950
+            channel_offset = int(center_match.group(1)) - frequency_base
+            if channel_offset <= 0 or channel_offset % 5 != 0:
+                raise RuntimeError(f"Invalid center frequency {center_match.group(1)} MHz for band {band} on device {device}")
+            return channel_offset // 5
+        raise RuntimeError(f"No operating channel found for band {band} on device {device}. Command: {command}")
 
     def copy_file_to_remote(self,
                             device: str,

@@ -22,7 +22,6 @@ import uuid
 from rdkbmeshzap.common_utils import device_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
     CONFIGURATION_PARAMETERS,
-    get_configuration_mismatches,
     get_configuration_parameter,
     restore_controller_configuration_parameter,
     set_controller_configuration_parameter,
@@ -53,13 +52,6 @@ MIN_THROUGHPUT_RATIO = 0.8
 IPERF_SERVER_LOG = "/tmp/scale_client_traffic_server.log"
 # Identifier used for the Controller device.
 CONTROLLER_DEVICE = "controller"
-
-
-def get_scale_configuration_mismatches(initialize, agents: list, parameter: str, expected_value):
-    """Compare the expected Controller value with scale-agent values."""
-    return get_configuration_mismatches(
-        initialize, agents, parameter, expected_value
-    )
 
 
 def get_enabled_scale_setup(initialize, scale: str | None = None) -> dict:

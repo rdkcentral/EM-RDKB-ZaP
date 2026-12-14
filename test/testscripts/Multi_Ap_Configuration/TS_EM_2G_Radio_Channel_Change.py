@@ -9,7 +9,6 @@ from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
 from packet_analyzer.ieee1905_utils import *
 import rdkbmeshzap.common_utils.device_utils as device_utils
 from rdkbmeshzap.common_utils import *
-from rdkbmeshzap.common_utils.device_utils import *
 
 def test_em_2g_radio_channel_change(initialize):
     """Change the Controller's 2.4 GHz channel and verify Extender propagation."""

@@ -38,6 +38,7 @@ def test_em_6g_radio_enable_disable(initialize):
         if baseline_read_failures or not all(baseline_states.values()):
             return
         report_logger.print_info("INFO: Baseline 6 GHz link is active on the configured MLD interfaces of the Controller and Extenders")
+        report_logger.print_step("STEP 3: Start packet capture on the Controller")
         capture_filename = device_utils.start_capture(initialize, "controller", "test_em_6g_radio_enable_disable", 3)
         capture_started = True
         report_logger.print_step("STEP 4: Disable the 6 GHz radio")

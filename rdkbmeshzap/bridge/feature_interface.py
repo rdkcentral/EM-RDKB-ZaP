@@ -321,10 +321,7 @@ class FeatureInterface(FeatureInterfaceModules):
         iw_dev_interfce_info = self.get_iw_dev_interface_info(device, iface=interface)
         return iface_obj.get_mld_status(iw_dev_interfce_info)
 
-    def get_operating_channel(self,
-                            device: str,
-                            band: str,
-                            method: str = 'cli') -> int:
+    def get_operating_channel(self,device: str,band: str,method: str = 'cli',center_channel: bool = False) -> int:
         """
         Get the operating channel for the specified band.
 
@@ -338,7 +335,7 @@ class FeatureInterface(FeatureInterfaceModules):
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
-        return iface_obj.get_operating_channel(device, band)
+        return iface_obj.get_operating_channel(device, band, center_channel=center_channel)
 
     def copy_file_to_remote(self,
                             device: str,
