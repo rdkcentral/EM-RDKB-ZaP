@@ -21,14 +21,22 @@ from rdkbmeshzap.common_utils import client_utils, device_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import get_random_password
 
 def test_em_fronthaul_passphrase_propagation(initialize):
-    """Change the Controller fronthaul passphrase and verify database and client connectivity."""
+    """Change the Controller passphrase and verify propagation through each Extender."""
     report_logger.print_test("Entering test_em_fronthaul_passphrase_propagation")
     clients = []
+    extenders = []
     original_ssid = None
     original_password = None
     update_attempted = False
     try:
-        report_logger.print_step("STEP 1: Get the original fronthaul SSID and passphrase")
+        report_logger.print_step("STEP 1: Identify enabled Extenders")
+        extenders = device_utils.get_enabled_extenders(initialize)
+        report_logger.print_info(f"INFO: Enabled Extenders: {extenders}")
+        if not extenders:
+            report_logger.print_error("FAIL: No enabled Extenders are configured for passphrase propagation validation")
+            return
+        report_logger.print_success(f"PASS: Found {len(extenders)} enabled Extender(s)")
+        report_logger.print_step("STEP 2: Get the original fronthaul SSID and passphrase")
         try:
             original_ssid, original_password = initialize.get_fronthaul_credentials("controller", "cli")
             original_ssid = str(original_ssid).strip()
@@ -42,7 +50,7 @@ def test_em_fronthaul_passphrase_propagation(initialize):
         target_password = get_random_password()
         while target_password == original_password:
             target_password = get_random_password()
-        report_logger.print_step("STEP 2: Set the new Controller fronthaul passphrase")
+        report_logger.print_step("STEP 3: Set the new Controller fronthaul passphrase")
         update_attempted = True
         try:
             initialize.set_fronthaul_password("controller", target_password, "gui")
@@ -50,7 +58,7 @@ def test_em_fronthaul_passphrase_propagation(initialize):
             report_logger.print_error(f"FAIL: Could not set the Controller fronthaul passphrase: {error}")
             return
         report_logger.print_success("PASS: Controller GUI submitted the new fronthaul passphrase")
-        report_logger.print_step("STEP 3: Validate the new passphrase in the Controller OneWifiMesh database")
+        report_logger.print_step("STEP 4: Validate the new passphrase in the Controller OneWifiMesh database")
         time.sleep(10)
         try:
             controller_ssid, controller_password = initialize.get_fronthaul_credentials("controller", "cli")
@@ -61,11 +69,28 @@ def test_em_fronthaul_passphrase_propagation(initialize):
             report_logger.print_error("FAIL: New passphrase was not found with the original SSID in the Controller OneWifiMesh database")
             return
         report_logger.print_success("PASS: New passphrase is present in the Controller OneWifiMesh database")
-        report_logger.print_step("STEP 4: Connect present WLAN clients using the new passphrase")
-        clients = [ client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present") ]
-        if not clients:
-            report_logger.print_error("FAIL: No present WLAN clients are available for association validation")
+        report_logger.print_step("STEP 5: Validate the new passphrase through an enabled Extender")
+        clients = [client for client in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(client, "device_present")]
+        extender_clients = [client for client in clients if client.rsplit("_wlan_client_", 1)[0] in extenders]
+        if not extender_clients:
+            report_logger.print_error("FAIL: No present Extender WLAN client is available for passphrase validation")
             return
+        extender_validated = False
+        for client in extender_clients:
+            extender = client.rsplit("_wlan_client_", 1)[0]
+            if not client_utils.remove_and_connect_client(initialize, client, original_ssid, target_password):
+                report_logger.print_error(f"FAIL: {client} could not connect through {extender} using the new passphrase")
+                continue
+            if not client_utils.verify_client_association(initialize, client):
+                report_logger.print_error(f"FAIL: {client} did not associate with {extender} using the new passphrase")
+                continue
+            report_logger.print_success(f"PASS: {client} connected and associated through {extender} using the new passphrase")
+            extender_validated = True
+            break
+        if not extender_validated:
+            report_logger.print_error("FAIL: No present Extender WLAN client connected using the new passphrase")
+            return
+        report_logger.print_step("STEP 6: Connect present WLAN clients using the new passphrase")
         for client in clients:
             if not client_utils.remove_and_connect_client(initialize, client, original_ssid, target_password):
                 report_logger.print_error(f"FAIL: {client} failed to connect using the new passphrase")
@@ -77,7 +102,7 @@ def test_em_fronthaul_passphrase_propagation(initialize):
     finally:
         if update_attempted and original_ssid is not None and original_password is not None:
             try:
-                report_logger.print_step("STEP 5: Restore the original passphrase and verify database and client connectivity")
+                report_logger.print_step("STEP 7: Restore the original passphrase and verify database and client connectivity")
                 initialize.set_fronthaul_password("controller", original_password, "gui")
                 time.sleep(10)
                 restoration_valid = True

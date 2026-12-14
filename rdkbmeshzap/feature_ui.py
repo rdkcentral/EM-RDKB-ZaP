@@ -234,17 +234,14 @@ class FeatureUi(DatabaseModule):
         if edit_button.count() != 1:
             zi_logger.log("FAIL: Could not uniquely locate the Fronthaul profile Edit button")
             return False
+        edit_dialog_open = True
         try:
             edit_button.click()
-        except PlaywrightTimeoutError as error:
-            zi_logger.log(f"FAIL: Timed out opening the Fronthaul profile: {error}")
-            return False
-        checkbox = self._page.locator(checkbox_selector)
-        if checkbox.count() != 1:
-            zi_logger.log(f"FAIL: Could not uniquely locate the {band_name} radio checkbox")
-            return False
-        desired_state = bool(enable)
-        try:
+            checkbox = self._page.locator(checkbox_selector)
+            if checkbox.count() != 1:
+                zi_logger.log(f"FAIL: Could not uniquely locate the {band_name} radio checkbox")
+                return False
+            desired_state = bool(enable)
             if checkbox.is_checked() != desired_state:
                 checkbox.set_checked(desired_state)
                 if checkbox.is_checked() != desired_state:
@@ -261,9 +258,18 @@ class FeatureUi(DatabaseModule):
                 zi_logger.log("FAIL: Could not uniquely locate the Apply Network profile button")
                 return False
             apply_button.click()
+            edit_dialog_open = False
         except PlaywrightTimeoutError as error:
-            zi_logger.log(f"FAIL: Timed out applying the radio settings: {error}")
+            zi_logger.log(f"FAIL: Timed out updating the radio settings: {error}")
             return False
+        finally:
+            if edit_dialog_open:
+                try:
+                    cancel_button = self._page.locator("button:has-text('Cancel')")
+                    if cancel_button.count() == 1:
+                        cancel_button.click()
+                except Exception as error:
+                    zi_logger.log(f"FAIL: Could not close the Fronthaul profile dialog: {error}")
         return True
 
     def ui_click_button(self, btn_name):
@@ -529,12 +535,14 @@ class FeatureUi(DatabaseModule):
             
     def ui_get_input_value(self, profile, field):
         zi_logger.print_context()
+        edit_dialog_open = True
         try:
             self._page.locator(f"button[onclick*=\"editProfile('{profile}')\"]").click()
             time.sleep(2)
             value = self._page.input_value(field)
             time.sleep(1)
             self._page.click("button:has-text('Cancel')")
+            edit_dialog_open = False
             time.sleep(1)
             return value
         except PlaywrightTimeoutError as e:
@@ -542,3 +550,11 @@ class FeatureUi(DatabaseModule):
         except Exception as ERR:
             zi_logger.log(f"Failed to get input value")
             raise Exception(f"ERROR : {ERR}")
+        finally:
+            if edit_dialog_open:
+                try:
+                    cancel_button = self._page.locator("button:has-text('Cancel')")
+                    if cancel_button.count() == 1:
+                        cancel_button.click()
+                except Exception as error:
+                    zi_logger.log(f"Failed to close profile edit dialog: {error}")

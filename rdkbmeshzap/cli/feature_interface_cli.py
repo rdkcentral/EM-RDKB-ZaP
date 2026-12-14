@@ -547,15 +547,9 @@ class FeatureInterfaceCLI(DatabaseModule,
         zi_logger.print_context()
         return 'MLD with links:' in iw_dev_interfce_info
 
-    def get_operating_channel(self,
-                            device: str,
-                            band: str) -> int:
+    def get_operating_channel(self,device: str,band: str) -> int:
         """
         Get the operating channel for the specified band.
-
-        Args:
-            device: Device name.
-            band: '2.4', '5', or '6'
         """
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
@@ -567,24 +561,13 @@ class FeatureInterfaceCLI(DatabaseModule,
         }
         if band not in band_filters:
             raise ValueError(f"Unsupported band: {band}")
-        command = (
-            f"iw dev mld0 info | "
-            f"awk -F'[ ()]+' '/channel/ && {band_filters[band]} {{print $3}}'"
-        )
-        output, error = connection_obj.execute_command(
-            device, command,
-            return_stderr=True
-        )
+        command = (f"iw dev mld0 info | awk -F'[ ()]+' '/channel/ && {band_filters[band]} {{print $3}}'")
+        output, error = connection_obj.execute_command(device, command,return_stderr=True)
         if error:
-            raise RuntimeError(
-                f"Command execution failed: {command}. stderr: {error.strip()}"
-            )
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         output = output.strip()
         if not output:
-            raise RuntimeError(
-                f"No operating channel found for band {band} on device {device}. "
-                f"Command: {command}"
-            )
+            raise RuntimeError(f"No operating channel found for band {band} on device {device}. "f"Command: {command}")
         return int(output)
 
     def copy_file_to_remote(self,

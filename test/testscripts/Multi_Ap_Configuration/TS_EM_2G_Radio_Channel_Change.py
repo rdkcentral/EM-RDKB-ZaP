@@ -9,7 +9,6 @@ from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
 from packet_analyzer.ieee1905_utils import *
 import rdkbmeshzap.common_utils.device_utils as device_utils
 from rdkbmeshzap.common_utils import *
-from rdkbmeshzap.common_utils.device_utils import *
 
 def test_em_2g_radio_channel_change(initialize):
     """Change the Controller's 2.4 GHz channel and verify Extender propagation."""
@@ -35,7 +34,6 @@ def test_em_2g_radio_channel_change(initialize):
                 return
             report_logger.print_info(f"INFO: Baseline Extender channels: {observed}")
             report_logger.print_success(f"PASS: All Extenders report channel {original_channel}")
-            report_logger.print_step("STEP 3: Start packet capture on the Controller")
             capture_filename = device_utils.start_capture(initialize, "controller", "test_em_2g_radio_channel_change", 3)
             capture_started = True
             report_logger.print_step("STEP 4: Change the Controller's 2.4 GHz channel")

@@ -13,21 +13,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import random
+import re
 import secrets
 import string
 import time
 from packet_analyzer.packet_dissector import *
 from packet_analyzer.message_verify import get_message_type_name
-from rdkbmeshzap.common_utils import report_logger
+from rdkbmeshzap.common_utils import device_utils, report_logger
 
-EXPECTED_MLD_LINK_IDS = {0, 1, 2}
 PROFILE_NAME = "Home Network"
 CONFIGURATION_PARAMETERS = ("ssid", "channel_2_4", "channel_5", "channel_6")
 CONFIGURATION_PROPAGATION_TIMEOUT_SEC = 60
 CONFIGURATION_POLL_INTERVAL_SEC = 5
-CONFIGURATION_CHANNEL_BANDS = { "channel_2_4": ("2.4", (1, 6)), "channel_5": ("5", (42, 58, 106)), "channel_6": ("6", (7, 23, 39)), }
+CONFIGURATION_CHANNEL_BANDS = { "channel_2_4": ("2.4", (1, 2, 3, 4, 5, 6, 7, 8, 9)), "channel_5": ("5", (42, 58, 106, 122, 138, 155)), "channel_6": ("6", (1, 23, 39, 55, 71, 87, 103, 119, 135, 151, 167, 183, 199, 215)), }
 RADIO_STATE_PARAMETERS = { "radio_2_4": ("2g", "2.4 GHz"), "radio_5": ("5g", "5 GHz"), "radio_6": ("6g", "6 GHz"), }
-
+EXPECTED_MLD_LINK_COUNT = 3
 
 def get_random_password() -> str:
     """
@@ -41,24 +42,26 @@ def get_random_password() -> str:
     alphabet = string.ascii_letters + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(20))
 
-
-def compare_mld_link_ids( initialize, device: str, expected_link_ids: set[int] ) -> tuple[bool, set[int]]:
+def get_mld_link_present(initialize, device: str, expected_link_count: int = EXPECTED_MLD_LINK_COUNT) -> bool:
     """
-    Syntax: compare_mld_link_ids(initialize, device, expected_link_ids)
-    Description: Read the link IDs reported for a device's mld0 interface and
-                 compare them with the expected set.
+    Syntax: get_mld_link_present(initialize, device, expected_link_count=EXPECTED_MLD_LINK_COUNT)
+    Description: Check whether a device's configured MLD interface reports the expected number of active links.
     Parameters:
         initialize - Testbed initialization and device interface.
         device - Device name, such as 'controller' or 'extender1'.
-        expected_link_ids - Set of expected mld0 link IDs.
-    Return Value: A tuple of (whether the sets match, the actual link-ID set).
-    Example: compare_mld_link_ids(initialize, "controller", {0, 1, 2})
+        expected_link_count - Number of active links expected on the interface.
+    Return Value: True if the reported active-link count matches the expected count.
+    Example: get_mld_link_present(initialize, "controller")
     """
     iw_dev_output = initialize.get_iw_dev_info(device)
-    mld_info = initialize.get_iw_interface_details( device, "mld0", iw_dev_output=iw_dev_output )
-    actual_link_ids = mld_info["link_ids"]
-    return actual_link_ids == expected_link_ids, actual_link_ids
-
+    mld_interface = device_utils.get_fronthaul_interface(initialize, device)
+    mld_info = initialize.get_iw_interface_details(device, mld_interface, iw_dev_output=iw_dev_output)
+    active_link_count = sum(
+        1
+        for line in mld_info["lines"]
+        if re.search(r"\bchannel\s+\d+\s+\(\d+\s+MHz\)", line)
+    )
+    return active_link_count == expected_link_count
 
 def validate_agent_traffic( initialize, capture_paths, message_types, message_tlv_types=None ):
     """
@@ -124,31 +127,6 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
             continue
     return validation_passed
 
-
-def set_controller_radio_state(initialize, parameter: str, enabled: bool, action: str) -> bool:
-    """
-    Syntax: set_controller_radio_state(initialize, parameter, enabled, action)
-    Description: Set a Controller radio state through the GUI using a supported
-                 radio-state parameter.
-    Parameters:
-        initialize - Testbed initialization and device interface.
-        parameter - Radio-state key, such as 'radio_2_4', 'radio_5', or 'radio_6'.
-        enabled - True to enable the radio or False to disable it.
-        action - Operation name included in failure reporting.
-    Return Value: True if the GUI update succeeds; otherwise False.
-    Raises: ValueError if parameter is unsupported.
-    Example: set_controller_radio_state(initialize, "radio_5", False, "update")
-    """
-    radio_parameters = RADIO_STATE_PARAMETERS.get(parameter)
-    if radio_parameters is None:
-        raise ValueError(f"Unsupported radio-state parameter: {parameter}")
-    band, band_name = radio_parameters
-    if not initialize.set_radio_state( "controller", band, enabled, method="gui" ):
-        report_logger.print_error( f"FAIL: GUI {band_name} radio-state {action} returned false" )
-        return False
-    return True
-
-
 def get_configuration_parameter(initialize, device: str, parameter: str):
     """
     Syntax: get_configuration_parameter(initialize, device, parameter)
@@ -174,13 +152,13 @@ def get_configuration_parameter(initialize, device: str, parameter: str):
         return initialize.get_operating_channel(device, band)
     raise ValueError(f"Unsupported propagation parameter: {parameter}")
 
-
 def set_controller_configuration_parameter(initialize, parameter: str, current_value):
     """
     Syntax: set_controller_configuration_parameter(initialize, parameter, current_value)
     Description: Update a supported Controller SSID, radio state, or operating
                  channel. SSIDs are randomized, radio states are toggled, and
-                 channel settings advance through the configured candidates.
+                 channel settings select a random configured value different
+                 from the current channel.
     Parameters:
         initialize - Testbed initialization and device interface.
         parameter - Supported configuration key to update.
@@ -197,24 +175,27 @@ def set_controller_configuration_parameter(initialize, parameter: str, current_v
         if not isinstance(current_value, bool):
             raise ValueError(f"Invalid current radio state: {current_value!r}")
         target_value = not current_value
-        if not set_controller_radio_state( initialize, parameter, target_value, "update" ):
+        band, band_name = RADIO_STATE_PARAMETERS[parameter]
+        if not initialize.set_radio_state("controller", band, target_value, method="gui"):
+            report_logger.print_error(f"FAIL: GUI {band_name} radio-state update returned false")
             return None
         return target_value
     if parameter in CONFIGURATION_CHANNEL_BANDS:
+        if current_value is None:
+            report_logger.print_error(f"FAIL: Could not read the current channel for {parameter}")
+            return None
         try:
             current_channel = int(current_value)
         except (TypeError, ValueError) as error:
             raise ValueError( f"Invalid current channel for {parameter}: {current_value!r}" ) from error
         band, channel_candidates = CONFIGURATION_CHANNEL_BANDS[parameter]
-        if current_channel in channel_candidates:
-            current_index = channel_candidates.index(current_channel)
-            target_value = channel_candidates[ (current_index + 1) % len(channel_candidates) ]
-        else:
-            target_value = channel_candidates[0]
+        available_channels = [channel for channel in channel_candidates if channel != current_channel]
+        if not available_channels:
+            raise ValueError(f"No alternate channel is available for {parameter}")
+        target_value = random.choice(available_channels)
         initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14, )
         return target_value
     raise ValueError(f"Unsupported propagation parameter: {parameter}")
-
 
 def get_configuration_mismatches(initialize, agents: list, parameter: str, expected_value):
     """
@@ -236,12 +217,14 @@ def get_configuration_mismatches(initialize, agents: list, parameter: str, expec
     for agent in agents:
         try:
             if parameter == "ssid":
-                current_value = initialize.get_ssid(agent, "mld_iface_index", "cli")
-                observed[agent] = current_value
                 initialize.check_ssid( agent, "mld_iface_index", str(expected_value), "cli" )
+                observed[agent] = expected_value
             else:
                 current_value = get_configuration_parameter( initialize, agent, parameter )
                 observed[agent] = current_value
+                if current_value is None:
+                    mismatches.append(f"{agent}: channel read failed")
+                    continue
                 if str(current_value) != str(expected_value):
                     mismatches.append( f"{agent}: expected={expected_value},observed={current_value}" )
         except Exception as error:
@@ -249,7 +232,6 @@ def get_configuration_mismatches(initialize, agents: list, parameter: str, expec
             mismatches.append(failure)
             observed.setdefault(agent, failure)
     return mismatches, observed
-
 
 def wait_for_configuration_propagation( initialize, agents: list, parameter: str, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC, ):
     """
@@ -272,11 +254,12 @@ def wait_for_configuration_propagation( initialize, agents: list, parameter: str
         mismatches, observed = get_configuration_mismatches( initialize, agents, parameter, expected_value )
         if not mismatches:
             return True, observed
+        if any(value is None for value in observed.values()):
+            return False, observed
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return False, observed
         time.sleep(min(CONFIGURATION_POLL_INTERVAL_SEC, remaining))
-
 
 def wait_for_controller_configuration_update(initialize, parameter: str, expected_value):
     """
@@ -305,6 +288,8 @@ def wait_for_controller_configuration_update(initialize, parameter: str, expecte
                 observed = get_configuration_parameter( initialize, "controller", parameter )
             except Exception as error:
                 observed = f"Configuration read failed: {error}"
+            if observed is None:
+                return False, observed
         if str(observed) == str(expected_value):
             return True, observed
         remaining = deadline - time.monotonic()
@@ -329,12 +314,16 @@ def restore_controller_configuration_parameter( initialize, parameter: str, orig
         initialize.set_ssid("controller", "mld_iface_index", original_value, "gui")
         return
     if parameter in RADIO_STATE_PARAMETERS:
-        set_controller_radio_state( initialize, parameter, bool(original_value), "restoration" )
+        band, band_name = RADIO_STATE_PARAMETERS[parameter]
+        if not initialize.set_radio_state("controller", band, bool(original_value), method="gui"):
+            report_logger.print_error(f"FAIL: GUI {band_name} radio-state restoration returned false")
         return
     try:
         current_value = get_configuration_parameter( initialize, "controller", parameter )
     except Exception as error:
         report_logger.print_error( f"Unable to read current {parameter} before restoration: {error}" )
+        return
+    if current_value is None:
         return
     if str(current_value) == str(original_value):
         return

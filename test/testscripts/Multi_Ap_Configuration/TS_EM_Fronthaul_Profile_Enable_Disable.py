@@ -28,10 +28,10 @@ def test_em_fronthaul_profile_enable_disable(initialize):
     client = None
     try:
         report_logger.print_step("STEP 1: Verify the baseline MLD state and read the original credentials")
-        if not initialize.get_mld_status("controller"):
-            report_logger.print_error("FAIL: Controller fronthaul MLD is not enabled at baseline")
+        if not get_mld_link_present(initialize, "controller"):
+            report_logger.print_error(f"FAIL: Controller does not report all {EXPECTED_MLD_LINK_COUNT} MLD links at baseline")
             return
-        report_logger.print_success("PASS: Controller fronthaul MLD is enabled at baseline")
+        report_logger.print_success(f"PASS: Controller reports all {EXPECTED_MLD_LINK_COUNT} MLD links at baseline")
         original_ssid, original_password = initialize.get_fronthaul_credentials("controller", "cli")
         original_ssid = str(original_ssid).strip()
         original_password = str(original_password).strip()
@@ -59,15 +59,10 @@ def test_em_fronthaul_profile_enable_disable(initialize):
 
         report_logger.print_step("STEP 4: Verify the Controller MLD status is disabled")
         time.sleep(10)
-        if initialize.get_mld_status("controller"):
-            report_logger.print_error("FAIL: Controller MLD is still enabled after disabling the fronthaul profile")
+        if not get_mld_link_present(initialize, "controller", expected_link_count=0):
+            report_logger.print_error("FAIL: Controller still reports MLD links after disabling the fronthaul profile")
             return
-        report_logger.print_success("PASS: Controller MLD is disabled")
-        link_ids_match, disabled_link_ids = compare_mld_link_ids( initialize, "controller", set() )
-        if not link_ids_match:
-            report_logger.print_error( f"FAIL: Expected no MLD link IDs while the fronthaul profile is disabled, " f"found {sorted(disabled_link_ids)}" )
-            return
-        report_logger.print_success("PASS: Controller reports no MLD link IDs while disabled")
+        report_logger.print_success("PASS: Controller reports no MLD links while disabled")
     except Exception as error:
         report_logger.print_error(f"FAIL: Fronthaul profile enable/disable test failed: {error}")
     finally:
@@ -83,21 +78,12 @@ def test_em_fronthaul_profile_enable_disable(initialize):
                 report_logger.print_error(f"FAIL: Could not restore the fronthaul profile: {error}")
             time.sleep(10)
             try:
-                if not initialize.get_mld_status("controller"):
-                    report_logger.print_error("FAIL: Controller MLD is not enabled after restoring the fronthaul profile")
+                if not get_mld_link_present(initialize, "controller"):
+                    report_logger.print_error(f"FAIL: Controller does not report all {EXPECTED_MLD_LINK_COUNT} MLD links after restoration")
                 else:
-                    report_logger.print_success("PASS: Controller MLD is enabled after restoration")
+                    report_logger.print_success(f"PASS: Controller reports all {EXPECTED_MLD_LINK_COUNT} MLD links after restoration")
             except Exception as error:
-                report_logger.print_error(f"FAIL: Could not verify restored Controller MLD status: {error}")
-
-            try:
-                link_ids_match, restored_link_ids = compare_mld_link_ids( initialize, "controller", EXPECTED_MLD_LINK_IDS )
-                if not link_ids_match:
-                    report_logger.print_error(f"FAIL: Expected restored MLD link IDs {sorted(EXPECTED_MLD_LINK_IDS)}, found {sorted(restored_link_ids)}")
-                else:
-                    report_logger.print_success(f"PASS: Restored MLD link IDs are {sorted(restored_link_ids)}")
-            except Exception as error:
-                report_logger.print_error(f"FAIL: Could not verify restored MLD link IDs: {error}")
+                report_logger.print_error(f"FAIL: Could not verify restored Controller MLD links: {error}")
             if client and original_ssid and original_password:
                 report_logger.print_step("STEP 6: Reconnect the WLAN client using the original credentials")
                 try:

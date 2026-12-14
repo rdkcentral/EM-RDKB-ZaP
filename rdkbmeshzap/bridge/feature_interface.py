@@ -321,10 +321,7 @@ class FeatureInterface(FeatureInterfaceModules):
         iw_dev_interfce_info = self.get_iw_dev_interface_info(device, iface=interface)
         return iface_obj.get_mld_status(iw_dev_interfce_info)
 
-    def get_operating_channel(self,
-                            device: str,
-                            band: str,
-                            method: str = 'cli') -> int:
+    def get_operating_channel(self,device: str,band: str,method: str = 'cli') -> int:
         """
         Get the operating channel for the specified band.
 

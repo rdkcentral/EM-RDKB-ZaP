@@ -18,7 +18,7 @@
 import time
 
 from rdkbmeshzap.common_utils import device_utils, report_logger
-from rdkbmeshzap.common_utils.device_utils import *
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import get_configuration_mismatches
 from rdkbmeshzap.common_utils.scale_validation_utils import *
 
 def test_em_scale_configuration_propagation_stability(initialize):
@@ -48,7 +48,7 @@ def test_em_scale_configuration_propagation_stability(initialize):
                 controller_value = get_configuration_parameter(initialize, "controller", parameter)
                 originals[parameter] = controller_value
                 report_logger.print_step(f"STEP 2.{parameter_index}.2: Checking {parameter} on extenders {sorted(agents)}")
-                mismatches, observed = get_scale_configuration_mismatches(initialize, agents, parameter, controller_value)
+                mismatches, observed = get_configuration_mismatches(initialize, agents, parameter, controller_value)
                 if mismatches:
                     baseline_failures.extend(
                         f"Baseline {parameter}: {mismatch}"
