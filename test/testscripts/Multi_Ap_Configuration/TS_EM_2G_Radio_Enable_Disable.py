@@ -5,7 +5,10 @@
 # http://www.apache.org/licenses/LICENSE-2.0
 
 import time
-from rdkbmeshzap.common_utils.multi_ap_configuration_utils import validate_agent_traffic
+from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
+    restore_controller_radio_state,
+    validate_agent_traffic,
+)
 from packet_analyzer.ieee1905_utils import MSG_TYPE_AP_AUTOCONFIGURATION_RENEW
 from rdkbmeshzap.common_utils import device_utils, report_logger
 
@@ -91,29 +94,5 @@ def test_em_2g_radio_enable_disable(initialize):
                 report_logger.print_error(f"FAIL: Could not collect or validate the disabled-state capture: {error}")
         if radio_state_needs_restore:
             report_logger.print_step("STEP 6: Restore the 2.4 GHz radio to enabled")
-            try:
-                radio_restored = initialize.set_radio_state("controller", "2g", enable=True, method="gui")
-            except Exception as error:
-                report_logger.print_error(f"FAIL: Could not restore the 2.4 GHz radio through the GUI: {error}")
-            else:
-                if not radio_restored:
-                    report_logger.print_error("FAIL: Could not restore the 2.4 GHz radio through the GUI: radio-state update returned false")
-                else:
-                    report_logger.print_success("PASS: Controller GUI restored the 2.4 GHz radio to enabled")
-                    try:
-                        report_logger.print_info("INFO: Waiting 10 seconds for radio-state propagation before checking Controller and Extenders")
-                        time.sleep(10)
-                    except Exception as error:
-                        report_logger.print_error(f"FAIL: Could not wait for radio-state propagation before verifying restored 2.4 GHz MLD links: {error}")
-                    else:
-                        for device in devices:
-                            try:
-                                device_state = initialize.get_radio_state( device, "radio_2_4", method="cli" )
-                                if device_state:
-                                    report_logger.print_success(f"PASS: Active 2.4 GHz link found on {device}'s configured MLD interface after restoration")
-                                else:
-                                    report_logger.print_error(f"FAIL: No active 2.4 GHz link found on {device}'s configured MLD interface after restoration")
-                            except Exception as error:
-                                report_logger.print_error(f"FAIL: Could not verify restored 2.4 GHz MLD link state on {device}: {error}")
-                                continue
+            restore_controller_radio_state(initialize, "radio_2_4", devices)
         report_logger.print_test("Exiting test_em_2g_radio_enable_disable")

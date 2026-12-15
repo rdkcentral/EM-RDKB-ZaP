@@ -85,7 +85,16 @@ def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
             report_logger.print_error(f"FAIL: Controller reachability check failed: {error}")
             return
         report_logger.print_success(f"PASS: Controller recovered in {recovery_time:.1f}s")
-
+        report_logger.print_step("STEP 4.1: Verify enabled Extenders recovered after Controller reboot")
+        extenders = device_utils.get_enabled_extenders(initialize)
+        for extender in extenders:
+            extender_started_at = time.monotonic()
+            recovery_utils.recover_device(initialize, extender, extender_started_at, recovery_results, recovery_type="agent")
+            extender_recovery_time = recovery_results.get(extender)
+            if not isinstance(extender_recovery_time, (int, float)) or isinstance(extender_recovery_time, bool):
+                report_logger.print_error(f"FAIL: {extender} did not recover after Controller reboot: {extender_recovery_time}")
+                continue
+            report_logger.print_success(f"PASS: {extender} recovered after Controller reboot in {extender_recovery_time:.1f}s")
         report_logger.print_step("STEP 5: Verify passphrase persistence in the Controller database")
         time.sleep(10)
         try:

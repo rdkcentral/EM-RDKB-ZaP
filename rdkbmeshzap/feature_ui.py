@@ -216,7 +216,7 @@ class FeatureUi(DatabaseModule):
             zi_logger.log(f"Failed to set dialog handler: {e}")
 
     def ui_set_radio_state(self, band: str, enable: bool) -> bool:
-        """Set a radio checkbox and apply the updated Fronthaul profile."""
+        """Set, save, apply, and verify a Fronthaul radio setting."""
         band_controls = {
             "2g": ("#band-24", "2.4 GHz"),
             "5g": ("#band-5", "5 GHz"),
@@ -235,6 +235,17 @@ class FeatureUi(DatabaseModule):
             zi_logger.log("FAIL: Could not uniquely locate the Fronthaul profile Edit button")
             return False
         edit_dialog_open = True
+
+        def close_profile_dialog():
+            cancel_button = self._page.get_by_role("button", name="Cancel", exact=True)
+            if cancel_button.count() == 1:
+                cancel_button.click()
+            else:
+                self._page.keyboard.press("Escape")
+                self._page.locator(checkbox_selector).wait_for(
+                    state="hidden", timeout=5000
+                )
+
         try:
             edit_button.click()
             checkbox = self._page.locator(checkbox_selector)
@@ -242,22 +253,36 @@ class FeatureUi(DatabaseModule):
                 zi_logger.log(f"FAIL: Could not uniquely locate the {band_name} radio checkbox")
                 return False
             desired_state = bool(enable)
+            current_state = checkbox.is_checked()
+            if current_state == desired_state:
+                checkbox.set_checked(not desired_state)
             if checkbox.is_checked() != desired_state:
                 checkbox.set_checked(desired_state)
-                if checkbox.is_checked() != desired_state:
-                    zi_logger.log(f"FAIL: {band_name} radio checkbox did not change to {desired_state}")
-                    return False
+            if checkbox.is_checked() != desired_state:
+                zi_logger.log(f"FAIL: {band_name} radio checkbox did not change to {desired_state}")
+                return False
             save_button = self._page.get_by_role("button", name="Save Profile", exact=True)
             if save_button.count() != 1:
                 zi_logger.log("FAIL: Could not uniquely locate the radio settings Save button")
                 return False
             save_button.click()
-            self._page.wait_for_selector("#save-profile-settings:not([disabled])", timeout=5000)
+            self._page.wait_for_selector("#save-profile-settings:not([disabled])", timeout=15000)
             apply_button = self._page.locator("#save-profile-settings")
             if apply_button.count() != 1:
                 zi_logger.log("FAIL: Could not uniquely locate the Apply Network profile button")
                 return False
             apply_button.click()
+            edit_dialog_open = False
+            edit_button.click()
+            edit_dialog_open = True
+            saved_checkbox = self._page.locator(checkbox_selector)
+            if saved_checkbox.count() != 1:
+                zi_logger.log(f"FAIL: Could not verify the saved {band_name} radio setting")
+                return False
+            if saved_checkbox.is_checked() != desired_state:
+                zi_logger.log(f"FAIL: Saved {band_name} radio setting did not persist as {desired_state}")
+                return False
+            close_profile_dialog()
             edit_dialog_open = False
         except PlaywrightTimeoutError as error:
             zi_logger.log(f"FAIL: Timed out updating the radio settings: {error}")
@@ -265,9 +290,7 @@ class FeatureUi(DatabaseModule):
         finally:
             if edit_dialog_open:
                 try:
-                    cancel_button = self._page.locator("button:has-text('Cancel')")
-                    if cancel_button.count() == 1:
-                        cancel_button.click()
+                    close_profile_dialog()
                 except Exception as error:
                     zi_logger.log(f"FAIL: Could not close the Fronthaul profile dialog: {error}")
         return True

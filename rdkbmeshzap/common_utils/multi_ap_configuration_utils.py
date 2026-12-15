@@ -330,3 +330,43 @@ def restore_controller_configuration_parameter( initialize, parameter: str, orig
     if parameter in CONFIGURATION_CHANNEL_BANDS:
         band, _ = CONFIGURATION_CHANNEL_BANDS[parameter]
         initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14, )
+
+def restore_controller_radio_state(initialize, parameter: str, devices: list) -> bool:
+    """
+    Syntax: restore_controller_radio_state(initialize, parameter, devices)
+    Description: Save and apply the enabled Controller radio profile, then
+                 report live radio state separately for the listed devices.
+    Parameters:
+        initialize - Testbed initialization and device interface.
+        parameter - Supported radio-state key, such as 'radio_6'.
+        devices - Controller and Extender names whose live states are checked.
+    Return Value: True if the GUI saves and applies the profile; otherwise False.
+    Example: restore_controller_radio_state(initialize, "radio_6", ["controller"])
+    """
+    if parameter not in RADIO_STATE_PARAMETERS:
+        raise ValueError(f"Unsupported radio-state parameter: {parameter}")
+    band, band_name = RADIO_STATE_PARAMETERS[parameter]
+    for attempt in range(1, 4):
+        try:
+            profile_saved = initialize.set_radio_state("controller", band, enable=True, method="gui")
+        except Exception as error:
+            report_logger.print_error(f"FAIL: Could not save and apply the {band_name} radio profile (attempt {attempt}/3): {error}")
+            continue
+        if not profile_saved:
+            report_logger.print_error(f"FAIL: Could not save and apply the {band_name} radio profile (attempt {attempt}/3)")
+            continue
+        report_logger.print_success(f"PASS: {band_name} radio profile settings were saved and applied through the Controller GUI")
+        report_logger.print_info(f"INFO: Waiting 10 seconds before checking live {band_name} radio state; this check is separate from the profile save")
+        time.sleep(10)
+        for device in devices:
+            try:
+                device_state = initialize.get_radio_state(device, parameter, method="cli")
+                if device_state:
+                    report_logger.print_success(f"PASS: Active {band_name} link found on {device}'s configured MLD interface after restoration")
+                else:
+                    report_logger.print_error(f"FAIL: {band_name} profile was saved, but the live radio remains inactive on {device}")
+            except Exception as error:
+                report_logger.print_error(f"FAIL: Could not verify restored {band_name} MLD link state on {device}: {error}")
+        return True
+    report_logger.print_error(f"FAIL: Could not save and apply the enabled {band_name} radio profile through the Controller GUI after 3 attempts")
+    return False
