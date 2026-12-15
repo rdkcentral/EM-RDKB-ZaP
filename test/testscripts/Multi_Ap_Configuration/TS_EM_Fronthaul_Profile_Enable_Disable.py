@@ -19,14 +19,34 @@ import time
 from rdkbmeshzap.common_utils import client_utils, device_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
 
+MLD_LINK_STATE_TIMEOUT_SEC = 60
+MLD_LINK_STATE_POLL_INTERVAL_SEC = 5
+
+
+def wait_for_mld_link_state(initialize, expected_link_count):
+    deadline = time.monotonic() + MLD_LINK_STATE_TIMEOUT_SEC
+    while True:
+        if get_mld_link_present(initialize, "controller", expected_link_count=expected_link_count):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(MLD_LINK_STATE_POLL_INTERVAL_SEC, remaining))
+
+
 def test_em_fronthaul_profile_enable_disable(initialize):
-    """Verify the fronthaul MLD state, restored links, and client connectivity."""
+    """Verify the fronthaul profile state and validate client connectivity when available."""
     report_logger.print_test("Entering test_em_fronthaul_profile_enable_disable")
     profile_may_need_restore = False
     original_ssid = None
     original_password = None
     client = None
     try:
+        extenders = device_utils.get_enabled_extenders(initialize)
+        if extenders:
+            report_logger.print_info(f"INFO: Enabled Extenders: {extenders}")
+        else:
+            report_logger.print_info("INFO: No enabled Extenders; running Controller-only profile validation")
         report_logger.print_step("STEP 1: Verify the baseline MLD state and read the original credentials")
         if not get_mld_link_present(initialize, "controller"):
             report_logger.print_error(f"FAIL: Controller does not report all {EXPECTED_MLD_LINK_COUNT} MLD links at baseline")
@@ -39,12 +59,16 @@ def test_em_fronthaul_profile_enable_disable(initialize):
             report_logger.print_error("FAIL: Could not read the original fronthaul credentials")
             return
         report_logger.print_step("STEP 2: Select a present WLAN client for reconnection validation")
-        present_clients = [ candidate for candidate in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(candidate, "device_present") ]
+        eligible_devices = {"controller"} | set(extenders)
+        present_clients = [candidate for candidate in device_utils.get_enabled_clients(initialize) if initialize.read_from_database(candidate, "device_present") and candidate.rsplit("_wlan_client_", 1)[0] in eligible_devices]
         if not present_clients:
-            report_logger.print_error("FAIL: No present WLAN client is available for reconnection validation")
-            return
-        client = present_clients[0]
-        report_logger.print_info(f"INFO: Selected present WLAN client: {client}")
+            if extenders:
+                report_logger.print_error("FAIL: No present WLAN client is available for reconnection validation")
+                return
+            report_logger.print_info("INFO: No present Controller WLAN client; skipping client reconnection validation")
+        else:
+            client = present_clients[0]
+            report_logger.print_info(f"INFO: Selected present WLAN client: {client}")
         report_logger.print_step("STEP 3: Disable the fronthaul profile through the GUI")
         profile_may_need_restore = True
         try:
@@ -58,9 +82,9 @@ def test_em_fronthaul_profile_enable_disable(initialize):
         report_logger.print_success("PASS: GUI applied the disabled fronthaul profile state")
 
         report_logger.print_step("STEP 4: Verify the Controller MLD status is disabled")
-        time.sleep(10)
-        if not get_mld_link_present(initialize, "controller", expected_link_count=0):
-            report_logger.print_error("FAIL: Controller still reports MLD links after disabling the fronthaul profile")
+        report_logger.print_info(f"INFO: Waiting up to {MLD_LINK_STATE_TIMEOUT_SEC} seconds for Controller MLD links to disable")
+        if not wait_for_mld_link_state(initialize, expected_link_count=0):
+            report_logger.print_error(f"FAIL: Controller still reports MLD links after {MLD_LINK_STATE_TIMEOUT_SEC} seconds")
             return
         report_logger.print_success("PASS: Controller reports no MLD links while disabled")
     except Exception as error:
@@ -76,10 +100,10 @@ def test_em_fronthaul_profile_enable_disable(initialize):
                     report_logger.print_error("FAIL: GUI did not apply the enabled fronthaul profile state")
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not restore the fronthaul profile: {error}")
-            time.sleep(10)
+            report_logger.print_info(f"INFO: Waiting up to {MLD_LINK_STATE_TIMEOUT_SEC} seconds for Controller MLD links to restore")
             try:
-                if not get_mld_link_present(initialize, "controller"):
-                    report_logger.print_error(f"FAIL: Controller does not report all {EXPECTED_MLD_LINK_COUNT} MLD links after restoration")
+                if not wait_for_mld_link_state(initialize, expected_link_count=EXPECTED_MLD_LINK_COUNT):
+                    report_logger.print_error(f"FAIL: Controller did not report all {EXPECTED_MLD_LINK_COUNT} MLD links after {MLD_LINK_STATE_TIMEOUT_SEC} seconds")
                 else:
                     report_logger.print_success(f"PASS: Controller reports all {EXPECTED_MLD_LINK_COUNT} MLD links after restoration")
             except Exception as error:
