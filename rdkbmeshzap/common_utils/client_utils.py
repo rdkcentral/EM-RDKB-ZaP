@@ -38,7 +38,7 @@ from rdkbmeshzap.common_utils import report_logger
 
 ASSOCIATION_TIME_THRESHOLD = 20  # Maximum acceptable association time in seconds
 
-def remove_and_connect_client(initialize, client, ssid, password):
+def remove_and_connect_client(initialize, client, ssid, password, device=None, bssid=None):
     """
     Syntax: remove_and_connect_client(initialize, client, ssid, password)
     Description: Remove existing Wi-Fi connections from the client and attempt to connect it to the specified SSID using the available 2.4 GHz, 5 GHz, or 6 GHz radio BSSID of the associated device.
@@ -46,6 +46,7 @@ def remove_and_connect_client(initialize, client, ssid, password):
                 client - Client device name, 
                 ssid - Wi-Fi network SSID, 
                 password - Wi-Fi network password.
+                bssid - Optional BSSID to connect through. If not provided, the function will attempt to connect through available radios.
     Return Value: True if the client successfully connects through any available radio; otherwise, False.
     Example: remove_and_connect_client(initialize, "controller_wlan_client_1", "EasyMesh_SSID", "password123")
     """
@@ -54,27 +55,40 @@ def remove_and_connect_client(initialize, client, ssid, password):
         return False
     device = client.split("_wlan_client")[0]
     try:
-        radio_macs = {
-            "2G": initialize.read_from_database(device, "2g_radio_mac"),
-            "5G": initialize.read_from_database(device, "5g_radio_mac"),
-            "6G": initialize.read_from_database(device, "6g_radio_mac")
-        }
-        for radio, device_bssid in radio_macs.items():
-            if not device_bssid:
-                report_logger.print_info(f"INFO: {radio} radio MAC is not available for {device}, skipping")
-                continue
+        if bssid:
             report_logger.print_info(f"INFO: Removing existing Wi-Fi connections for {client}")
             initialize.remove_all_wifi_connections(client)
-            report_logger.print_info(f"INFO: Trying to connect {client} through {radio} radio ({device_bssid})")
+            report_logger.print_info(f"INFO: Trying to connect {client} to {device} through provided BSSID ({bssid})")
             try:
-                initialize.connect_client_to_ssid(client, ssid, password, device_bssid)
+                initialize.connect_client_to_ssid(client, ssid, password, bssid)
                 time.sleep(10)
-                report_logger.print_success(f"PASS: {client} connected through {radio} radio ({device_bssid})")
+                report_logger.print_success(f"PASS: {client} connected through provided BSSID ({bssid})")
                 return True
             except Exception as e:
-                report_logger.print_info(f"INFO: {client} failed to connect through {radio} radio ({device_bssid}): {e} ")
-        report_logger.print_info(f"INFO: {client} could not connect through 2G, 5G or 6G radio")
-        return False
+                report_logger.print_info(f"INFO: {client} failed to connect through provided BSSID ({bssid}): {e} ")
+                return False
+        else:
+            radio_macs = {
+                "2G": initialize.read_from_database(device, "2g_radio_mac"),
+                "5G": initialize.read_from_database(device, "5g_radio_mac"),
+                "6G": initialize.read_from_database(device, "6g_radio_mac")
+            }
+            for radio, device_bssid in radio_macs.items():
+                if not device_bssid:
+                    report_logger.print_info(f"INFO: {radio} radio MAC is not available for {device}, skipping")
+                    continue
+                report_logger.print_info(f"INFO: Removing existing Wi-Fi connections for {client}")
+                initialize.remove_all_wifi_connections(client)
+                report_logger.print_info(f"INFO: Trying to connect {client} through {radio} radio ({device_bssid})")
+                try:
+                    initialize.connect_client_to_ssid(client, ssid, password, device_bssid)
+                    time.sleep(10)
+                    report_logger.print_success(f"PASS: {client} connected through {radio} radio ({device_bssid})")
+                    return True
+                except Exception as e:
+                    report_logger.print_info(f"INFO: {client} failed to connect through {radio} radio ({device_bssid}): {e} ")
+            report_logger.print_info(f"INFO: {client} could not connect through 2G, 5G or 6G radio")
+            return False
     except Exception as e:
         report_logger.print_info(f"INFO: Failed to connect client {client} to SSID {ssid}: {e}")
         return False

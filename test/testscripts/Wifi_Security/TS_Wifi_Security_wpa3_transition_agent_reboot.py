@@ -14,23 +14,28 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
-from rdkbmeshzap.common_utils import report_logger
-from rdkbmeshzap.common_utils.client_utils import *
 import time
-from wifi_security_utils import *
+from rdkbmeshzap.common_utils import report_logger
+from wifi_security_utils import (
+    common_setup,
+    perform_device_reboot,
+    perform_device_recovery,
+    perform_security_mode_propagation_check,
+)
 
 def test_wifi_security_wpa3_transition_agent_reboot(initialize, common_setup):
     """
-    Test case for verifying WPA3 transition security propagation.
+    Test case for verifying WPA3 Transition security propagation.
     """
+    pre_reboot_boot_ids = None
+    cycle_start = None
     step_index = 0
     security_mode_to_verify = "WPA2 WPA3"
-    report_logger.print_test(f"Entering test_wifi_security_wpa3_transition_agent_reboot")
+    report_logger.print_test("Entering test_wifi_security_wpa3_transition_agent_reboot")
     try:
         try:
             (initial_security_mode, supported_sec_modes, wifi_client_device,
-             device_bssids) = common_setup
+             device_and_radio_mapping, ssid, password) = common_setup
         except Exception as error:
             report_logger.print_error(f"FAIL: Failed to unpack Wi-Fi security test setup: {error}")
             return
@@ -42,52 +47,72 @@ def test_wifi_security_wpa3_transition_agent_reboot(initialize, common_setup):
                 return
             else:
                 report_logger.print_info("INFO: WPA3 Transition security is supported")
+
             step_index += 1
             report_logger.print_step(f"STEP {step_index}: setting security mode to : WPA3 Transition")
             try:
                 initialize.set_security_mode("controller", "WPA3 Transition")
-                report_logger.print_success(f"PASS: Successfully set security mode to WPA3 Transition")
+                report_logger.print_success("PASS: Successfully set security mode to WPA3 Transition")
             except Exception as e:
                 report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
-        step_index += 1
-        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation for WPA3 Transition security")
-        verified_bssid = verify_security_mode_propagation(initialize, device_bssids, security_mode_to_verify, wifi_client_device, step_index)
-        if not verified_bssid:
-            report_logger.print_error("FAIL: no devices updated with WPA3 Transition security mode.")
-            return
-        else:
+            
             step_index += 1
-            report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to WPA3 Transition network")
-            connection_status, connected_devices = connect_client_to_bssid(initialize, wifi_client_device, verified_bssid, step_index, connect_to_all_bssids = False)
-            extender_device = next((connected_device for connected_device in connected_devices if connected_device.startswith("extender")),None)
-            if extender_device:
-                step_index += 1
-                report_logger.print_info(f"INFO: Selected {extender_device} to verify security mode {security_mode_to_verify} persistence after reboot")
-                report_logger.print_step(f"STEP {step_index}: Rebooting and Recovering the agent device : {extender_device}")
-                reboot_and_recovery_status = reboot_and_recover_device(initialize, extender_device, recovery_type="agent")
-                if not reboot_and_recovery_status:
+            report_logger.print_step(f"STEP {step_index}: Verifying that the security mode has been set correctly")
+            try:
+                security_mode = initialize.get_security_mode("controller")
+                if security_mode != "WPA3 Transition":
+                    report_logger.print_error(f"FAIL: Security mode verification failed. Expected: 'WPA3 Transition', Actual: '{security_mode}'")
                     return
-                else:
-                    step_index += 1
-                    report_logger.print_step(f"STEP {step_index}: verifying security mode persistence after reboot in {extender_device}")
-                    security_mode_verified = verify_security_mode_propagation(initialize, {extender_device: device_bssids[extender_device]}, security_mode_to_verify, wifi_client_device, step_index)
-                    if not security_mode_verified:
-                        report_logger.print_error(f"FAIL: Security mode persistence verification failed for {extender_device} after reboot.")
-                        return
-                    else:
-                        report_logger.print_success(f"PASS: Security mode persistence verified for {extender_device} after reboot.")
-                    step_index += 1
-                    report_logger.print_step(f"STEP {step_index}: connecting Wi-Fi client to {extender_device} after reboot")
-                    connection_status, connected_devices = connect_client_to_bssid(initialize, wifi_client_device, {extender_device: device_bssids[extender_device]}, step_index)
-                    if not connection_status:
-                        report_logger.print_error(f"FAIL: Failed to connect Wi-Fi client to {extender_device} after reboot.")
-                        return
-                    else:
-                        report_logger.print_success(f"PASS: Wi-Fi client successfully connected to {extender_device} after reboot.")
-                        return
-            else:
-                report_logger.print_error(f"FAIL: not able to connect any extender device, cannot run reboot test")
+                report_logger.print_success(f"PASS: Security mode verified successfully: {security_mode}")
+            except Exception as e:
+                report_logger.print_error(f"FAIL: Failed to get security mode: {e}")
                 return
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: getting available extender devices")
+        extenders_available = [device for device in device_and_radio_mapping if "extender" in device]
+        if not extenders_available:
+            report_logger.print_error("FAIL: no extender devices found, cannot run agent reboot test")
+            return
+        report_logger.print_success(f"PASS: Found available extender devices: {extenders_available}")
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation on each Device")
+        time.sleep(60)
+        perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+        device_and_radio_mapping.pop("controller", None)
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No Extenders remaining after initial security mode verification")
+            return
+    
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Reboot all Extenders")
+        pre_reboot_boot_ids = {
+            extender: initialize.get_device_boot_id(extender, method="cli")
+            for extender in device_and_radio_mapping.keys()
+        }
+        report_logger.print_info(f"Pre-reboot boot IDs: {pre_reboot_boot_ids}")
+        cycle_start = time.monotonic()
+        perform_device_reboot(initialize, device_and_radio_mapping)
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No devices remaining due to reboot failures")
+            return
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Recover Extenders after reboot")
+        perform_device_recovery(initialize, device_and_radio_mapping, pre_reboot_boot_ids, cycle_start)
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No extenders recovered successfully")
+            return
+        report_logger.print_success(f"PASS: Reachable extenders after reboot: {list(device_and_radio_mapping.keys())}")
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode persistence on each Device")
+        perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No devices security mode verified successfully after reboot")
+            return
+
     finally:
         report_logger.print_test("Exiting test_wifi_security_wpa3_transition_agent_reboot")

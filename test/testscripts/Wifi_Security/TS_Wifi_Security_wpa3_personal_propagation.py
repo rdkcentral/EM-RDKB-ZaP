@@ -16,21 +16,21 @@
 # limitations under the License.
 
 from rdkbmeshzap.common_utils import report_logger
-from rdkbmeshzap.common_utils.client_utils import *
+from rdkbmeshzap.common_utils.client_utils import remove_and_connect_client
 import time
-from wifi_security_utils import *
+from wifi_security_utils import common_setup, perform_security_mode_propagation_check
 
 def test_wifi_security_wpa3_personal_propagation(initialize, common_setup):
     """
-    Test case for verifying WPA3 Personal security propagation.
+    Test case for verifying wpa3_personal security propagation.
     """
     step_index = 0
-    security_mode_to_verify = "WPA3"
+    security_mode_to_verify = "WPA3" #symbol indicates wpa3_personal security
     report_logger.print_test(f"Entering test_wifi_security_wpa3_personal_propagation")
     try:
         try:
             (initial_security_mode, supported_sec_modes, wifi_client_device,
-             device_bssids) = common_setup
+             device_and_radio_mapping, ssid, password) = common_setup
         except Exception as error:
             report_logger.print_error(f"FAIL: Failed to unpack Wi-Fi security test setup: {error}")
             return
@@ -50,15 +50,32 @@ def test_wifi_security_wpa3_personal_propagation(initialize, common_setup):
             except Exception as e:
                 report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
-        step_index += 1
-        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation for WPA3 Personal security")
-        verified_bssid = verify_security_mode_propagation(initialize, device_bssids, security_mode_to_verify, wifi_client_device, step_index)
-        if not verified_bssid:
-            report_logger.print_error("FAIL: no devices updated with WPA3 Personal security mode.")
-            return
-        else:
+
             step_index += 1
-            report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to WPA3 Personal network")
-            connect_client_to_bssid(initialize, wifi_client_device, verified_bssid, step_index)    
+            report_logger.print_step(f"STEP {step_index}: Verifying that the security mode has been set correctly")
+            try:
+                security_mode = initialize.get_security_mode("controller")
+                if security_mode != "WPA3 Personal":
+                    report_logger.print_error(f"FAIL: Security mode verification failed. Expected: 'WPA3 Personal', Actual: '{security_mode}'")
+                    return
+                report_logger.print_success(f"PASS: Security mode verified successfully: {security_mode}")
+            except Exception as e:
+                report_logger.print_error(f"FAIL: Failed to get security mode: {e}")
+                return
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation on each Device")
+        time.sleep(60)
+        perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+        if not device_and_radio_mapping:
+            report_logger.print_error("FAIL: No devices remaining after initial security mode verification")
+            return
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to WPA3 Personal network")
+        for device, radio_info in device_and_radio_mapping.items():
+            for _, bssid in radio_info.items():
+                remove_and_connect_client(initialize, wifi_client_device, ssid, password, device, bssid)
+
     finally:
         report_logger.print_test("Exiting test_wifi_security_wpa3_personal_propagation")

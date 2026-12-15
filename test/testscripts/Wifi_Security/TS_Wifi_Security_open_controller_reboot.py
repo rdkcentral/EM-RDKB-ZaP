@@ -15,10 +15,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from rdkbmeshzap.common_utils import report_logger
-from rdkbmeshzap.common_utils.client_utils import *
 import time
-from wifi_security_utils import *
+from rdkbmeshzap.common_utils import report_logger
+from wifi_security_utils import (
+    common_setup,
+    reboot_and_recover_device,
+    perform_security_mode_propagation_check,
+)
 
 def test_wifi_security_open_controller_reboot(initialize, common_setup):
     """
@@ -30,7 +33,7 @@ def test_wifi_security_open_controller_reboot(initialize, common_setup):
     try:
         try:
             (initial_security_mode, supported_sec_modes, wifi_client_device,
-             device_bssids) = common_setup
+             device_and_radio_mapping, ssid, password) = common_setup
         except Exception as error:
             report_logger.print_error(f"FAIL: Failed to unpack Wi-Fi security test setup: {error}")
             return
@@ -42,6 +45,7 @@ def test_wifi_security_open_controller_reboot(initialize, common_setup):
                 return
             else:
                 report_logger.print_info("INFO: Open security is supported")
+
             step_index += 1
             report_logger.print_step(f"STEP {step_index}: setting security mode to : Open")
             try:
@@ -50,38 +54,51 @@ def test_wifi_security_open_controller_reboot(initialize, common_setup):
             except Exception as e:
                 report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
+
+            step_index += 1
+            report_logger.print_step(f"STEP {step_index}: Verifying that the security mode has been set correctly")
+            try:
+                security_mode = initialize.get_security_mode("controller")
+                if security_mode != "Open":
+                    report_logger.print_error(f"FAIL: Security mode verification failed. Expected: 'Open', Actual: '{security_mode}'")
+                    return
+                report_logger.print_success(f"PASS: Security mode verified successfully: {security_mode}")
+            except Exception as e:
+                report_logger.print_error(f"FAIL: Failed to get security mode: {e}")
+                return
+
+       #getting controller and radio mapping from the all device and radio mapping
+        controller_and_radio_mapping = {}
+        for device, radio_info in device_and_radio_mapping.items():
+            if "controller" in device:
+                for radio_type, bssid in list(radio_info.items()):
+                    if device not in controller_and_radio_mapping:
+                        controller_and_radio_mapping[device] = {}
+                    controller_and_radio_mapping[device][radio_type] = bssid
+        if not controller_and_radio_mapping:
+            report_logger.print_error("FAIL: controller is not found for security verification")
+            return
+
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation for Open security")
-        for device in device_bssids.keys():
-            if "controller" in device:
-                verified_bssid = verify_security_mode_propagation(initialize, {device:device_bssids[device]}, security_mode_to_verify, wifi_client_device, step_index)
-                if not verified_bssid:
-                    report_logger.print_error("FAIL: controller not updated with Open security mode.")
-                    return
-                else:
-                    step_index += 1
-                    report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to Open network")
-                    conn_stat,_ = connect_client_to_bssid(initialize, wifi_client_device, verified_bssid, step_index)
-                    report_logger.print_info(f"INFO: Wi-Fi client connection status: {conn_stat}")
-                    if not conn_stat:
-                        return
+        time.sleep(60)
+        perform_security_mode_propagation_check(initialize, controller_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+        if not controller_and_radio_mapping:
+            report_logger.print_error("FAIL: Security mode propagation check failed for controller.")
+            return
+
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: Rebooting and Recovering the device : controller")
         reboot_and_recovery_status = reboot_and_recover_device(initialize, "controller", recovery_type="controller")
         if not reboot_and_recovery_status:
             return
+
         step_index += 1
-        report_logger.print_step(f"STEP {step_index}: verifying security mode persistence after reboot in controller")
-        security_mode_verified = verify_security_mode_propagation(initialize, {"controller": device_bssids["controller"]}, security_mode_to_verify, wifi_client_device, step_index)
-        if not security_mode_verified:
-            report_logger.print_error(f"FAIL: Security mode persistence verification failed for controller after reboot.")
-            return
-        else:
-            report_logger.print_success(f"PASS: Security mode persistence verified for controller after reboot.")
-        step_index += 1
-        report_logger.print_step(f"STEP {step_index}: connecting Wi-Fi client to controller after reboot")
-        connection_status, connected_devices = connect_client_to_bssid(initialize, wifi_client_device, {"controller": device_bssids["controller"]}, step_index)
-        if not connection_status:
-            return
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode persistance for Open security after controller reboot")
+        perform_security_mode_propagation_check(initialize, controller_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+        if not controller_and_radio_mapping:
+            report_logger.print_error("FAIL: Security mode propagation check failed for controller.")
+            return        
+
     finally:
         report_logger.print_test("Exiting test_wifi_security_open_controller_reboot")
