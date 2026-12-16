@@ -73,7 +73,7 @@ def test_em_6g_radio_channel_change(initialize):
                 try:
                     capture_path = device_utils.stop_and_collect_capture(initialize, "controller", capture_filename)
                     capture_started = False
-                    packet_validation_passed = validate_agent_traffic(
+                    packet_validation_passed = validate_ieee1905_extender_messages(
                         initialize,
                         {extender: capture_path for extender in extenders},
                         CHANNEL_CHANGE_VALIDATION_MESSAGE_TYPES,

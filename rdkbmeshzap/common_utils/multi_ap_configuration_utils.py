@@ -32,7 +32,7 @@ CONFIGURATION_CHANNEL_BANDS = {
     "channel_5": "5",
     "channel_6": "6",
 }
-RADIO_STATE_PARAMETERS = { "radio_2_4": ("2g", "2.4 GHz"), "radio_5": ("5g", "5 GHz"), "radio_6": ("6g", "6 GHz")}
+RADIO_STATE_PARAMETERS = {"radio_2_4": ("2g", "2.4 GHz"), "radio_5": ("5g", "5 GHz"), "radio_6": ("6g", "6 GHz")}
 EXPECTED_MLD_LINK_COUNT = 3
 MLD_LINK_STATE_TIMEOUT_SEC = 60
 MLD_LINK_STATE_POLL_INTERVAL_SEC = 5
@@ -50,65 +50,46 @@ CHANNEL_CHANGE_VALIDATION_MESSAGE_TLV_TYPES = {
 def get_random_password() -> str:
     """
     Syntax: get_random_password()
-    Description: Generate a cryptographically secure, 20-character password
-                 containing ASCII letters and digits.
+    Description: Generate a random 20-character alphanumeric password.
     Parameters: None.
     Return Value: A randomly generated password string.
-    Example: get_random_password()
     """
     alphabet = string.ascii_letters + string.digits
     return "".join(secrets.choice(alphabet) for _ in range(20))
 
-def get_mld_link_present(initialize, device: str, expected_link_count: int = EXPECTED_MLD_LINK_COUNT) -> bool:
+def wait_for_mld_link_state(initialize, device: str, expected_link_count: int = EXPECTED_MLD_LINK_COUNT) -> bool:
     """
-    Syntax: get_mld_link_present(initialize, device, expected_link_count=EXPECTED_MLD_LINK_COUNT)
-    Description: Check whether a device's configured MLD interface reports the expected number of active links.
+    Syntax: wait_for_mld_link_state(initialize, device, expected_link_count=EXPECTED_MLD_LINK_COUNT)
+    Description: Poll a device until its active MLD link count matches.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        device - Device name, such as 'controller' or 'extender1'.
-        expected_link_count - Number of active links expected on the interface.
-    Return Value: True if the reported active-link count matches the expected count.
-    Example: get_mld_link_present(initialize, "controller")
+        initialize - Testbed setup.
+        device - Device name.
+        expected_link_count - Expected active link count.
+    Return Value: True if the count matches before timeout.
     """
-    iw_dev_output = initialize.get_iw_dev_info(device)
     mld_interface = device_utils.get_fronthaul_interface(initialize, device)
-    mld_info = initialize.get_iw_interface_details(device, mld_interface, iw_dev_output=iw_dev_output)
-    active_link_count = sum(
-        1
-        for line in mld_info["lines"]
-        if re.search(r"\bchannel\s+\d+\s+\(\d+\s+MHz\)", line)
-    )
-    return active_link_count == expected_link_count
-
-def wait_for_mld_link_state(initialize, expected_link_count: int) -> bool:
-    """
-    Poll until the Controller reports the expected number of active MLD links.
-    """
     deadline = time.monotonic() + MLD_LINK_STATE_TIMEOUT_SEC
     while True:
-        if get_mld_link_present(initialize, "controller", expected_link_count=expected_link_count):
+        iw_dev_output = initialize.get_iw_dev_info(device)
+        mld_info = initialize.get_iw_interface_details(device, mld_interface, iw_dev_output=iw_dev_output)
+        active_link_count = sum(1 for line in mld_info["lines"] if re.search(r"\bchannel\s+\d+\s+\(\d+\s+MHz\)", line))
+        if active_link_count == expected_link_count:
             return True
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return False
         time.sleep(min(MLD_LINK_STATE_POLL_INTERVAL_SEC, remaining))
 
-def validate_agent_traffic( initialize, capture_paths, message_types, message_tlv_types=None ):
+def validate_ieee1905_extender_messages(initialize, capture_paths, message_types, message_tlv_types=None):
     """
-    Syntax: validate_agent_traffic(initialize, capture_paths, message_types, message_tlv_types=None)
-    Description: Validate IEEE 1905 CMDUs in packet captures for the Controller
-                 and Extenders. Without a TLV mapping, at least one requested
-                 message type must be present for each Extender. With a mapping,
-                 every requested message type and its configured TLV are checked.
+    Syntax: validate_ieee1905_extender_messages(initialize, capture_paths, message_types, message_tlv_types=None)
+    Description: Validate required IEEE 1905 messages and optional TLVs in Extender captures.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        capture_paths - Mapping of Extender names to packet-capture paths.
-        message_types - Iterable of IEEE 1905 CMDU message-type values to check.
-        message_tlv_types - Optional mapping from message-type values to required
-                            TLV-type values. A mapped value of None skips the TLV
-                            check for that message type.
-    Return Value: True if validation succeeds for every Extender; otherwise False.
-    Example: validate_agent_traffic(initialize, capture_paths, message_types)
+        initialize - Testbed setup.
+        capture_paths - Extender capture paths.
+        message_types - CMDU message types to check.
+        message_tlv_types - Optional required TLVs by message type.
+    Return Value: True if all checks pass; otherwise False.
     """
     try:
         controller_mac = initialize.get_al_mac_address("controller", "cli")
@@ -119,7 +100,7 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
     packets_by_capture = {}
     for extender, capture_path in capture_paths.items():
         if not capture_path:
-            report_logger.print_error( f"FAIL: No packet capture is available for {extender}" )
+            report_logger.print_error(f"FAIL: No packet capture is available for {extender}")
             validation_passed = False
             continue
         try:
@@ -128,34 +109,34 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
                 packets_by_capture[capture_path] = reassemble_packets(capture_path)
             packets = packets_by_capture[capture_path]
             if message_tlv_types is None:
-                found_message_types = [ message_type for message_type in message_types if any( check_message_presence( packets, message_type, src_mac=source, dst_mac=destination ) for source, destination in ( (controller_mac, agent_mac), (agent_mac, controller_mac) ) ) ]
+                found_message_types = [message_type for message_type in message_types if any(check_message_presence(packets, message_type, src_mac=source, dst_mac=destination) for source, destination in ((controller_mac, agent_mac), (agent_mac, controller_mac)))]
                 if not found_message_types:
-                    report_logger.print_error( f"FAIL: No expected Controller/{extender} IEEE 1905 " f"traffic in {capture_path}" )
+                    report_logger.print_error(f"FAIL: No expected Controller/{extender} IEEE 1905 " f"traffic in {capture_path}")
                     validation_passed = False
                 else:
                     for message_type in found_message_types:
                         message_name = get_message_type_name(message_type)
-                        report_logger.print_success( f"PASS: Validated IEEE 1905 traffic for {extender}: " f"{message_name} (CMDU 0x{message_type:04X})" )
+                        report_logger.print_success(f"PASS: Validated IEEE 1905 traffic for {extender}: " f"{message_name} (CMDU 0x{message_type:04X})")
                 continue
             for message_type in message_types:
                 message_payloads = []
-                for source, destination in ( (controller_mac, agent_mac), (agent_mac, controller_mac) ):
-                    message_payloads.extend( check_message_presence( packets, message_type, src_mac=source, dst_mac=destination ) or [] )
+                for source, destination in ((controller_mac, agent_mac), (agent_mac, controller_mac)):
+                    message_payloads.extend(check_message_presence(packets, message_type, src_mac=source, dst_mac=destination) or [])
                 if not message_payloads:
-                    report_logger.print_error( f"FAIL: CMDU 0x{message_type:04X} was not captured " f"for {extender}" )
+                    report_logger.print_error(f"FAIL: CMDU 0x{message_type:04X} was not captured " f"for {extender}")
                     validation_passed = False
                     continue
-                report_logger.print_success( f"PASS: CMDU 0x{message_type:04X} was captured for {extender}" )
+                report_logger.print_success(f"PASS: CMDU 0x{message_type:04X} was captured for {extender}")
                 tlv_type = message_tlv_types.get(message_type)
                 if tlv_type is None:
                     continue
-                if any( not check_tlv_presence(message_payload, tlv_type) for message_payload in message_payloads ):
-                    report_logger.print_error( f"FAIL: TLV 0x{tlv_type:02X} was missing from CMDU " f"0x{message_type:04X} for {extender}" )
+                if any(not check_tlv_presence(message_payload, tlv_type) for message_payload in message_payloads):
+                    report_logger.print_error(f"FAIL: TLV 0x{tlv_type:02X} was missing from CMDU " f"0x{message_type:04X} for {extender}")
                     validation_passed = False
                 else:
-                    report_logger.print_success( f"PASS: TLV 0x{tlv_type:02X} was present in CMDU " f"0x{message_type:04X} for {extender}" )
+                    report_logger.print_success(f"PASS: TLV 0x{tlv_type:02X} was present in CMDU " f"0x{message_type:04X} for {extender}")
         except Exception as error:
-            report_logger.print_error( f"FAIL: Could not validate IEEE 1905 traffic for {extender}: {error}" )
+            report_logger.print_error(f"FAIL: Could not validate IEEE 1905 traffic for {extender}: {error}")
             validation_passed = False
             continue
     return validation_passed
@@ -163,15 +144,13 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
 def get_configuration_parameter(initialize, device: str, parameter: str):
     """
     Syntax: get_configuration_parameter(initialize, device, parameter)
-    Description: Read a supported SSID, radio state, or operating channel from a device.
+    Description: Read a supported SSID, radio state, or operating channel.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        device - Device name to read from.
-        parameter - Supported configuration key, such as 'ssid', 'radio_5', or
-                    'channel_5'.
-    Return Value: The value read from the device.
-    Raises: ValueError for unsupported parameters or an empty SSID.
-    Example: get_configuration_parameter(initialize, "controller", "channel_5")
+        initialize - Testbed setup.
+        device - Device name.
+        parameter - Configuration key.
+    Return Value: Configuration value.
+    Raises: ValueError for unsupported keys or an empty SSID.
     """
     if parameter == "ssid":
         ssid = initialize.get_ssid(device, "2g_ssid_index", "cli")
@@ -188,16 +167,13 @@ def get_configuration_parameter(initialize, device: str, parameter: str):
 def set_controller_configuration_parameter(initialize, parameter: str, current_value):
     """
     Syntax: set_controller_configuration_parameter(initialize, parameter, current_value)
-    Description: Update a supported Controller SSID, radio state, or operating
-                 channel. SSIDs and channels are selected randomly from the
-                 available GUI options, and radio states are toggled.
+    Description: Update a Controller SSID, radio state, or operating channel.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        parameter - Supported configuration key to update.
-        current_value - Current setting used to select the target value.
-    Return Value: The target value, or None if setting a radio state returns False.
-    Raises: ValueError for unsupported parameters or invalid current values.
-    Example: set_controller_configuration_parameter(initialize, "channel_5", 42)
+        initialize - Testbed setup.
+        parameter - Configuration key to update.
+        current_value - Current setting.
+    Return Value: Selected value, or None if a radio update fails.
+    Raises: ValueError for unsupported keys or invalid values.
     """
     if parameter == "ssid":
         target_value = initialize.get_random_ssid()
@@ -219,72 +195,65 @@ def set_controller_configuration_parameter(initialize, parameter: str, current_v
         try:
             current_channel = int(current_value)
         except (TypeError, ValueError) as error:
-            raise ValueError( f"Invalid current channel for {parameter}: {current_value!r}" ) from error
+            raise ValueError(f"Invalid current channel for {parameter}: {current_value!r}") from error
         band = CONFIGURATION_CHANNEL_BANDS[parameter]
         available_channels = initialize.get_available_channels_for_band("controller", band)
         available_channels = sorted(set(available_channels) - {current_channel})
         if not available_channels:
             raise ValueError(f"No alternate channel is available for {parameter} in the UI")
         target_value = random.choice(available_channels)
-        initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14 )
+        initialize.set_channel_preference_for_band("controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14)
         return target_value
     raise ValueError(f"Unsupported propagation parameter: {parameter}")
 
 def get_configuration_mismatches(initialize, agents: list, parameter: str, expected_value):
     """
     Syntax: get_configuration_mismatches(initialize, agents, parameter, expected_value)
-    Description: Check each agent against an expected Controller configuration
-                 value and collect mismatch or read-failure details.
+    Description: Compare agent configuration values with the expected value.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        agents - Iterable of agent device names to check.
-        parameter - Configuration key to compare.
-        expected_value - Value expected on every agent.
-    Return Value: A tuple of (mismatch descriptions, reported values or failure
-                   details by agent). Successful SSID checks report the expected
-                   SSID value.
-    Example: get_configuration_mismatches(initialize, extenders, "channel_5", 42)
+        initialize - Testbed setup.
+        agents - Agent names to check.
+        parameter - Configuration key.
+        expected_value - Expected value.
+    Return Value: Mismatch descriptions and observed values.
     """
     mismatches = []
     observed = {}
     for agent in agents:
         try:
             if parameter == "ssid":
-                initialize.check_ssid( agent, "mld_iface_index", str(expected_value), "cli" )
+                initialize.check_ssid(agent, "mld_iface_index", str(expected_value), "cli")
                 observed[agent] = expected_value
             else:
-                current_value = get_configuration_parameter( initialize, agent, parameter )
+                current_value = get_configuration_parameter(initialize, agent, parameter)
                 observed[agent] = current_value
                 if current_value is None:
                     mismatches.append(f"{agent}: channel read failed")
                     continue
                 if str(current_value) != str(expected_value):
-                    mismatches.append( f"{agent}: expected={expected_value},observed={current_value}" )
+                    mismatches.append(f"{agent}: expected={expected_value},observed={current_value}")
         except Exception as error:
             failure = f"{agent}: read failed: {error}"
             mismatches.append(failure)
             observed.setdefault(agent, failure)
     return mismatches, observed
 
-def wait_for_configuration_propagation( initialize, agents: list, parameter: str, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC):
+def wait_for_configuration_propagation(initialize, agents: list, parameter: str, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC):
     """
     Syntax: wait_for_configuration_propagation(initialize, agents, parameter, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC)
-    Description: Poll agents until they report the expected configuration value
-                 or the timeout expires.
+    Description: Poll agents until they report the expected configuration.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        agents - Iterable of agent device names that must receive the value.
-        parameter - Configuration key to check.
-        expected_value - Value expected on every agent.
-        timeout - Maximum wait duration in seconds.
-    Return Value: A tuple of (whether propagation succeeded, latest reported
-                   values or failure details by agent).
-    Example: wait_for_configuration_propagation(initialize, extenders, "ssid", "Mesh")
+        initialize - Testbed setup.
+        agents - Agent names to check.
+        parameter - Configuration key.
+        expected_value - Expected value.
+        timeout - Maximum wait time in seconds.
+    Return Value: Success status and observed values.
     """
     deadline = time.monotonic() + timeout
     observed = {}
     while True:
-        mismatches, observed = get_configuration_mismatches( initialize, agents, parameter, expected_value )
+        mismatches, observed = get_configuration_mismatches(initialize, agents, parameter, expected_value)
         if not mismatches:
             return True, observed
         if any(value is None for value in observed.values()):
@@ -297,28 +266,25 @@ def wait_for_configuration_propagation( initialize, agents: list, parameter: str
 def wait_for_controller_configuration_update(initialize, parameter: str, expected_value):
     """
     Syntax: wait_for_controller_configuration_update(initialize, parameter, expected_value)
-    Description: Poll the Controller until it reports the expected value or the
-                 configured timeout expires.
+    Description: Poll the Controller until it reports the expected value.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        parameter - Configuration key to check.
-        expected_value - Value expected from the Controller.
-    Return Value: A tuple of (whether the update succeeded, the expected SSID
-                   after an SSID check or the latest value/failure detail otherwise).
-    Example: wait_for_controller_configuration_update(initialize, "channel_5", 58)
+        initialize - Testbed setup.
+        parameter - Configuration key.
+        expected_value - Expected value.
+    Return Value: Success status and observed value or failure detail.
     """
     deadline = time.monotonic() + CONFIGURATION_PROPAGATION_TIMEOUT_SEC
     observed = None
     while True:
         if parameter == "ssid":
             try:
-                initialize.check_ssid( "controller", "mld_iface_index", str(expected_value), "cli" )
+                initialize.check_ssid("controller", "mld_iface_index", str(expected_value), "cli")
                 return True, expected_value
             except Exception as error:
                 observed = f"SSID check failed: {error}"
         else:
             try:
-                observed = get_configuration_parameter( initialize, "controller", parameter )
+                observed = get_configuration_parameter(initialize, "controller", parameter)
             except Exception as error:
                 observed = f"Configuration read failed: {error}"
             if observed is None:
@@ -330,18 +296,15 @@ def wait_for_controller_configuration_update(initialize, parameter: str, expecte
             return False, observed
         time.sleep(min(CONFIGURATION_POLL_INTERVAL_SEC, remaining))
 
-def restore_controller_configuration_parameter( initialize, parameter: str, original_value ):
+def restore_controller_configuration_parameter(initialize, parameter: str, original_value):
     """
     Syntax: restore_controller_configuration_parameter(initialize, parameter, original_value)
-    Description: Restore the Controller's SSID, radio state, or operating
-                 channel to its original value.
+    Description: Restore the Controller's original SSID, radio state, or channel.
     Parameters:
-        initialize - Testbed initialization and device interface.
+        initialize - Testbed setup.
         parameter - Configuration key to restore.
-        original_value - Value to restore.
-    Return Value: None. If the current configuration cannot be read, logs an
-                  error and returns without attempting restoration.
-    Example: restore_controller_configuration_parameter(initialize, "channel_5", 42)
+        original_value - Original value.
+    Return Value: None. Logs an error if restoration cannot be attempted.
     """
     if parameter == "ssid":
         initialize.set_ssid("controller", "mld_iface_index", original_value, "gui")
@@ -352,9 +315,9 @@ def restore_controller_configuration_parameter( initialize, parameter: str, orig
             report_logger.print_error(f"FAIL: GUI {band_name} radio-state restoration returned false")
         return
     try:
-        current_value = get_configuration_parameter( initialize, "controller", parameter )
+        current_value = get_configuration_parameter(initialize, "controller", parameter)
     except Exception as error:
-        report_logger.print_error( f"Unable to read current {parameter} before restoration: {error}" )
+        report_logger.print_error(f"Unable to read current {parameter} before restoration: {error}")
         return
     if current_value is None:
         return
@@ -362,19 +325,17 @@ def restore_controller_configuration_parameter( initialize, parameter: str, orig
         return
     if parameter in CONFIGURATION_CHANNEL_BANDS:
         band = CONFIGURATION_CHANNEL_BANDS[parameter]
-        initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14 )
+        initialize.set_channel_preference_for_band("controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14)
 
 def restore_controller_radio_state(initialize, parameter: str, devices: list) -> bool:
     """
     Syntax: restore_controller_radio_state(initialize, parameter, devices)
-    Description: Save and apply the enabled Controller radio profile, then
-                 report live radio state separately for the listed devices.
+    Description: Save the Controller radio profile and verify live states on listed devices.
     Parameters:
-        initialize - Testbed initialization and device interface.
-        parameter - Supported radio-state key, such as 'radio_6'.
-        devices - Controller and Extender names whose live states are checked.
-    Return Value: True if the GUI saves and applies the profile; otherwise False.
-    Example: restore_controller_radio_state(initialize, "radio_6", ["controller"])
+        initialize - Testbed setup.
+        parameter - Radio-state key.
+        devices - Device names to check.
+    Return Value: True if the profile is applied; otherwise False.
     """
     if parameter not in RADIO_STATE_PARAMETERS:
         raise ValueError(f"Unsupported radio-state parameter: {parameter}")

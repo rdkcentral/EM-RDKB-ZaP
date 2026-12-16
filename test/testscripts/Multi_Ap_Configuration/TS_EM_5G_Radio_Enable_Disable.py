@@ -18,7 +18,7 @@
 import time
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
     restore_controller_radio_state,
-    validate_agent_traffic,
+    validate_ieee1905_extender_messages,
 )
 from packet_analyzer.ieee1905_utils import MSG_TYPE_AP_AUTOCONFIGURATION_RENEW
 from rdkbmeshzap.common_utils import device_utils, report_logger
@@ -92,7 +92,7 @@ def test_em_5g_radio_enable_disable(initialize):
             try:
                 capture_path = device_utils.stop_and_collect_capture(initialize, "controller", capture_filename)
                 capture_started = False
-                validate_agent_traffic(initialize, {extender: capture_path for extender in extenders}, (MSG_TYPE_AP_AUTOCONFIGURATION_RENEW,))
+                validate_ieee1905_extender_messages(initialize, {extender: capture_path for extender in extenders}, (MSG_TYPE_AP_AUTOCONFIGURATION_RENEW,))
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not collect or validate the disabled-state capture: {error}")
         report_logger.print_success("PASS: No active 5 GHz link found on the configured MLD interfaces of all Extenders after radio disable")
@@ -102,7 +102,7 @@ def test_em_5g_radio_enable_disable(initialize):
             try:
                 capture_path = device_utils.stop_and_collect_capture(initialize, "controller", capture_filename)
                 capture_started = False
-                validate_agent_traffic(initialize, {extender: capture_path for extender in extenders}, (MSG_TYPE_AP_AUTOCONFIGURATION_RENEW,))
+                validate_ieee1905_extender_messages(initialize, {extender: capture_path for extender in extenders}, (MSG_TYPE_AP_AUTOCONFIGURATION_RENEW,))
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not collect or validate the disabled-state capture: {error}")
         if radio_state_needs_restore:

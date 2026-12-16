@@ -65,7 +65,7 @@ def test_em_fronthaul_profile_enable_disable(initialize):
 
         report_logger.print_step("STEP 4: Verify the Controller MLD status is disabled")
         report_logger.print_info(f"INFO: Waiting up to {MLD_LINK_STATE_TIMEOUT_SEC} seconds for Controller MLD links to disable")
-        if not wait_for_mld_link_state(initialize, expected_link_count=0):
+        if not wait_for_mld_link_state(initialize, "controller", expected_link_count=0):
             report_logger.print_error(f"FAIL: Controller still reports MLD links after {MLD_LINK_STATE_TIMEOUT_SEC} seconds")
             return
         report_logger.print_success("PASS: Controller reports no MLD links while disabled")
@@ -84,7 +84,7 @@ def test_em_fronthaul_profile_enable_disable(initialize):
                 report_logger.print_error(f"FAIL: Could not restore the fronthaul profile: {error}")
             report_logger.print_info(f"INFO: Waiting up to {MLD_LINK_STATE_TIMEOUT_SEC} seconds for Controller MLD links to restore")
             try:
-                if not wait_for_mld_link_state(initialize, expected_link_count=EXPECTED_MLD_LINK_COUNT):
+                if not wait_for_mld_link_state(initialize, "controller", expected_link_count=EXPECTED_MLD_LINK_COUNT):
                     report_logger.print_error(f"FAIL: Controller did not report all {EXPECTED_MLD_LINK_COUNT} MLD links after {MLD_LINK_STATE_TIMEOUT_SEC} seconds")
                 else:
                     report_logger.print_success(f"PASS: Controller reports all {EXPECTED_MLD_LINK_COUNT} MLD links after restoration")
