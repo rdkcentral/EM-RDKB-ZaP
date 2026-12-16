@@ -14,7 +14,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import pytest
 import time
 from rdkbmeshzap.common_utils import report_logger
 from wifi_security_utils import (
@@ -42,7 +42,7 @@ def test_wifi_security_wpa3_personal_controller_reboot(initialize, common_setup)
         else:
             if "WPA3 Personal" not in supported_sec_modes:
                 report_logger.print_info("INFO: WPA3 Personal security is not supported, skipping the test")
-                return
+                pytest.skip("invalid security mode")
             else:
                 report_logger.print_info("INFO: WPA3 Personal security is supported")
 

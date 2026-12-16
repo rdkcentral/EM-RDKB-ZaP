@@ -14,6 +14,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import pytest
 import time
 from rdkbmeshzap.common_utils import report_logger
 from wifi_security_utils import (
@@ -21,6 +22,7 @@ from wifi_security_utils import (
     perform_device_reboot,
     perform_device_recovery,
     perform_security_mode_propagation_check,
+    security_mode_to_string,
 )
 
 def test_wifi_security_open_agent_reboot(initialize, common_setup):
@@ -44,7 +46,7 @@ def test_wifi_security_open_agent_reboot(initialize, common_setup):
         else:
             if "Open" not in supported_sec_modes:
                 report_logger.print_info("INFO: Open security is not supported, skipping the test")
-                return
+                pytest.skip("invalid security mode")
             else:
                 report_logger.print_info("INFO: Open security is supported")
 
@@ -83,7 +85,7 @@ def test_wifi_security_open_agent_reboot(initialize, common_setup):
         perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
         device_and_radio_mapping.pop("controller", None)
         if not device_and_radio_mapping:
-            report_logger.print_error("FAIL: No Extenders remaining after initial security mode verification")
+            report_logger.print_error(f"FAIL: None of the Extenders are updated with security mode : {security_mode_to_string(security_mode_to_verify)}")
             return
     
         step_index += 1

@@ -14,18 +14,18 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import pytest
 from rdkbmeshzap.common_utils import report_logger
 from rdkbmeshzap.common_utils.client_utils import remove_and_connect_client
 import time
-from wifi_security_utils import common_setup, perform_security_mode_propagation_check
+from wifi_security_utils import common_setup, perform_security_mode_propagation_check, security_mode_to_string
 
 def test_wifi_security_wpa3_transition_propagation(initialize, common_setup):
     """
     Test case for verifying wpa3_transition security propagation.
     """
     step_index = 0
-    security_mode_to_verify = "WPA3" #symbol indicates wpa3_transition security
+    security_mode_to_verify = "WPA2 WPA3" #symbol indicates wpa3_transition security
     report_logger.print_test(f"Entering test_wifi_security_wpa3_transition_propagation")
     try:
         try:
@@ -39,7 +39,7 @@ def test_wifi_security_wpa3_transition_propagation(initialize, common_setup):
         else:
             if "WPA3 Transition" not in supported_sec_modes:
                 report_logger.print_info("INFO: WPA3 Transition security is not supported, skipping the test")
-                return
+                pytest.skip("invalid security mode")
             else:
                 report_logger.print_info("INFO: WPA3 Transition security is supported")
             step_index += 1
@@ -68,7 +68,7 @@ def test_wifi_security_wpa3_transition_propagation(initialize, common_setup):
         time.sleep(60)
         perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
         if not device_and_radio_mapping:
-            report_logger.print_error("FAIL: No devices remaining after initial security mode verification")
+            report_logger.print_error(f"FAIL: None of the Devices are updated with security mode : {security_mode_to_string(security_mode_to_verify)}")
             return
 
         step_index += 1

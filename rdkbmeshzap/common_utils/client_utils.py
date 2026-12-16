@@ -46,6 +46,7 @@ def remove_and_connect_client(initialize, client, ssid, password, device=None, b
                 client - Client device name, 
                 ssid - Wi-Fi network SSID, 
                 password - Wi-Fi network password.
+                device - Access point device, to which client is trying to connect
                 bssid - Optional BSSID to connect through. If not provided, the function will attempt to connect through available radios.
     Return Value: True if the client successfully connects through any available radio; otherwise, False.
     Example: remove_and_connect_client(initialize, "controller_wlan_client_1", "EasyMesh_SSID", "password123")
@@ -65,7 +66,7 @@ def remove_and_connect_client(initialize, client, ssid, password, device=None, b
                 report_logger.print_success(f"PASS: {client} connected through provided BSSID ({bssid})")
                 return True
             except Exception as e:
-                report_logger.print_info(f"INFO: {client} failed to connect through provided BSSID ({bssid}): {e} ")
+                report_logger.print_error(f"FAIL: {client} failed to connect through provided BSSID ({bssid}): {e} ")
                 return False
         else:
             radio_macs = {
