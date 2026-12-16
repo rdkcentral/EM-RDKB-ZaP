@@ -16,12 +16,13 @@
 # limitations under the License.
 
 import time
-
 from rdkbmeshzap.common_utils import client_utils, device_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import get_random_password
 
 def test_em_fronthaul_passphrase_propagation(initialize):
-    """Change the Controller passphrase and verify propagation through each Extender."""
+    """
+    Change the Controller passphrase and verify propagation through each Extender.
+    """
     report_logger.print_test("Entering test_em_fronthaul_passphrase_propagation")
     clients = []
     extenders = []

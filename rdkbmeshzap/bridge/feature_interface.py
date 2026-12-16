@@ -389,6 +389,14 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj.set_channel_preference_for_band(
             device, band, uncheck_channel, check_channel, priority)
 
+    def get_available_channels_for_band(self, device: str, band: str) -> list[int]:
+        """
+        Get the enabled channel options for a radio band from the GUI.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object('gui')
+        return iface_obj.get_available_channels_for_band(device, band)
+
     def set_channel_preference_for_2_4_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """
         Set the channel preference for the 2.4 GHz band on the device.

@@ -200,7 +200,9 @@ class FeatureInterfaceCLI(DatabaseModule,
         }
 
     def get_radio_state(self, device: str, parameter: str) -> bool:
-        """Return whether the device's MLD reports an active link in a radio band."""
+        """
+        Return whether the device's MLD reports an active link in a radio band.
+        """
         if parameter == "radio_2_4":
             frequency_range = (2400, 2500)
         elif parameter == "radio_5":
@@ -563,24 +565,14 @@ class FeatureInterfaceCLI(DatabaseModule,
         band_ranges = {"2.4": (2400, 2483.5), "5": (5000, 5900), "6": (5925, 7125)}
         if band not in band_ranges:
             raise ValueError(f"Unsupported band: {band}")
-        command = (
-            f"iw dev mld0 info | "
-            f"awk -F'[ ()]+' '/channel/ && {band_filters[band]} {{print $3}}'"
-        )
-        output, error = connection_obj.execute_command(
-            device, command,
-            return_stderr=True
-        )
+        lower_frequency, upper_frequency = band_ranges[band]
+        command = f"iw dev mld0 info | awk '$1 == \"channel\" {{ frequency = $3; gsub(/[()]/, \"\", frequency); if (frequency >= {lower_frequency} && frequency <= {upper_frequency}) print $2 }}'"
+        output, error = connection_obj.execute_command(device, command,return_stderr=True)
         if error:
-            raise RuntimeError(
-                f"Command execution failed: {command}. stderr: {error.strip()}"
-            )
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         output = output.strip()
         if not output:
-            raise RuntimeError(
-                f"No operating channel found for band {band} on device {device}. "
-                f"Command: {command}"
-            )
+            raise RuntimeError(f"No operating channel found for band {band} on device {device}.Command: {command}")
         return int(output)
 
     def copy_file_to_remote(self,

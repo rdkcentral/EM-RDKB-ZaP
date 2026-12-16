@@ -173,6 +173,18 @@ class FeatureInterfaceGUI(DatabaseModule,
             band, uncheck_channel, check_channel, priority)
         time.sleep(3)
 
+    def get_available_channels_for_band(self, device: str, band: str) -> list[int]:
+        """
+        Read the enabled channel options for a radio band from Wireless Settings.
+        """
+        zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
+        time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
+        return self.ui_obj.ui_get_available_channels(band)
+
     def set_channel_preference_for_2_4_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 2.4 GHz band via the GUI."""
         return self.set_channel_preference_for_band(
@@ -240,9 +252,7 @@ class FeatureInterfaceGUI(DatabaseModule,
         time.sleep(3)
         self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
         time.sleep(3)
-        self.ui_obj.ui_update_input_and_save(
-            "Fronthaul", "#profile-passphrase", password
-        )
+        self.ui_obj.ui_update_input_and_save("Fronthaul", "#profile-passphrase", password)
         time.sleep(3)
 
     def get_security_mode(self,device: str) -> str:

@@ -19,7 +19,9 @@ import time
 from rdkbmeshzap.common_utils import client_utils, device_utils, report_logger
 
 def test_em_fronthaul_ssid_propagation(initialize):
-    """Change the Controller fronthaul SSID and verify propagation and client association."""
+    """
+    Change the Controller fronthaul SSID and verify propagation and client association.
+    """
     report_logger.print_test("Entering test_em_fronthaul_ssid_propagation")
     extenders = []
     devices = []

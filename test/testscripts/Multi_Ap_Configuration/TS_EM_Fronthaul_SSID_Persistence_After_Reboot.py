@@ -16,11 +16,12 @@
 # limitations under the License.
 
 import time
-
 from rdkbmeshzap.common_utils import client_utils, device_utils, recovery_utils, report_logger
 
 def test_em_fronthaul_ssid_persistence_after_reboot(initialize):
-    """Verify that a changed Controller fronthaul SSID persists after reboot."""
+    """
+    Verify that a changed Controller fronthaul SSID persists after reboot.
+    """
     report_logger.print_test("Entering test_em_fronthaul_ssid_persistence_after_reboot")
     extenders = []
     devices = []

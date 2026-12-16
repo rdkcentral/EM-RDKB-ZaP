@@ -215,8 +215,21 @@ class FeatureUi(DatabaseModule):
         except Exception as e:
             zi_logger.log(f"Failed to set dialog handler: {e}")
 
+    def ui_close_profile_dialog(self, checkbox_selector: str) -> None:
+        """
+        Close the Fronthaul profile edit dialog.
+        """
+        cancel_button = self._page.get_by_role("button", name="Cancel", exact=True)
+        if cancel_button.count() == 1:
+            cancel_button.click()
+        else:
+            self._page.keyboard.press("Escape")
+            self._page.locator(checkbox_selector).wait_for(state="hidden", timeout=5000)
+
     def ui_set_radio_state(self, band: str, enable: bool) -> bool:
-        """Set, save, apply, and verify a Fronthaul radio setting."""
+        """
+        Set, save, apply, and verify a Fronthaul radio setting.
+        """
         band_controls = {
             "2g": ("#band-24", "2.4 GHz"),
             "5g": ("#band-5", "5 GHz"),
@@ -235,17 +248,6 @@ class FeatureUi(DatabaseModule):
             zi_logger.log("FAIL: Could not uniquely locate the Fronthaul profile Edit button")
             return False
         edit_dialog_open = True
-
-        def close_profile_dialog():
-            cancel_button = self._page.get_by_role("button", name="Cancel", exact=True)
-            if cancel_button.count() == 1:
-                cancel_button.click()
-            else:
-                self._page.keyboard.press("Escape")
-                self._page.locator(checkbox_selector).wait_for(
-                    state="hidden", timeout=5000
-                )
-
         try:
             edit_button.click()
             checkbox = self._page.locator(checkbox_selector)
@@ -282,7 +284,7 @@ class FeatureUi(DatabaseModule):
             if saved_checkbox.is_checked() != desired_state:
                 zi_logger.log(f"FAIL: Saved {band_name} radio setting did not persist as {desired_state}")
                 return False
-            close_profile_dialog()
+            self.ui_close_profile_dialog(checkbox_selector)
             edit_dialog_open = False
         except PlaywrightTimeoutError as error:
             zi_logger.log(f"FAIL: Timed out updating the radio settings: {error}")
@@ -290,7 +292,7 @@ class FeatureUi(DatabaseModule):
         finally:
             if edit_dialog_open:
                 try:
-                    close_profile_dialog()
+                    self.ui_close_profile_dialog(checkbox_selector)
                 except Exception as error:
                     zi_logger.log(f"FAIL: Could not close the Fronthaul profile dialog: {error}")
         return True
@@ -322,6 +324,27 @@ class FeatureUi(DatabaseModule):
             if row.is_visible():
                 return row
         return None
+
+    def ui_get_available_channels(self, band: str) -> list[int]:
+        if band != "2.4":
+            self.select_channel_band(band)
+        rows = self._page.locator("div.list-row[data-channel]")
+        channels = set()
+        for index in range(rows.count()):
+            row = rows.nth(index)
+            if not row.is_visible():
+                continue
+            checkbox = row.locator("input.ch-check").first
+            if checkbox.count() == 0:
+                raise RuntimeError("Visible channel row does not contain a channel checkbox")
+            if not checkbox.is_enabled():
+                continue
+            channel_value = row.get_attribute("data-channel")
+            try:
+                channels.add(int(channel_value))
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"Invalid channel value in UI: {channel_value!r}") from error
+        return sorted(channels)
 
     def select_channel_band(self, band: str):
         band_labels = {

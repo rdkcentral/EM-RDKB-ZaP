@@ -19,6 +19,7 @@ import secrets
 import string
 import time
 from packet_analyzer.packet_dissector import *
+from packet_analyzer.ieee1905_utils import *
 from packet_analyzer.message_verify import get_message_type_name
 from rdkbmeshzap.common_utils import device_utils, report_logger
 
@@ -26,9 +27,25 @@ PROFILE_NAME = "Home Network"
 CONFIGURATION_PARAMETERS = ("ssid", "channel_2_4", "channel_5", "channel_6")
 CONFIGURATION_PROPAGATION_TIMEOUT_SEC = 60
 CONFIGURATION_POLL_INTERVAL_SEC = 5
-CONFIGURATION_CHANNEL_BANDS = { "channel_2_4": ("2.4", (1, 2, 3, 4, 5, 6, 7, 8, 9)), "channel_5": ("5", (42, 58, 106, 122, 138, 155)), "channel_6": ("6", (1, 23, 39, 55, 71, 87, 103, 119, 135, 151, 167, 183, 199, 215)), }
-RADIO_STATE_PARAMETERS = { "radio_2_4": ("2g", "2.4 GHz"), "radio_5": ("5g", "5 GHz"), "radio_6": ("6g", "6 GHz"), }
+CONFIGURATION_CHANNEL_BANDS = {
+    "channel_2_4": "2.4",
+    "channel_5": "5",
+    "channel_6": "6",
+}
+RADIO_STATE_PARAMETERS = { "radio_2_4": ("2g", "2.4 GHz"), "radio_5": ("5g", "5 GHz"), "radio_6": ("6g", "6 GHz")}
 EXPECTED_MLD_LINK_COUNT = 3
+MLD_LINK_STATE_TIMEOUT_SEC = 60
+MLD_LINK_STATE_POLL_INTERVAL_SEC = 5
+CHANNEL_CHANGE_VALIDATION_MESSAGE_TYPES = (
+    MSG_TYPE_CHANNEL_SELECTION_REQUEST,
+    MSG_TYPE_CHANNEL_SELECTION_RESPONSE,
+    MSG_TYPE_OPERATING_CHANNEL_REPORT,
+)
+CHANNEL_CHANGE_VALIDATION_MESSAGE_TLV_TYPES = {
+    MSG_TYPE_CHANNEL_SELECTION_REQUEST: TLV_TYPE_CHANNEL_PREFERENCE,
+    MSG_TYPE_CHANNEL_SELECTION_RESPONSE: TLV_TYPE_CHANNEL_SELECTION_RESPONSE,
+    MSG_TYPE_OPERATING_CHANNEL_REPORT: TLV_TYPE_OPERATING_CHANNEL,
+}
 
 def get_random_password() -> str:
     """
@@ -63,6 +80,19 @@ def get_mld_link_present(initialize, device: str, expected_link_count: int = EXP
     )
     return active_link_count == expected_link_count
 
+def wait_for_mld_link_state(initialize, expected_link_count: int) -> bool:
+    """
+    Poll until the Controller reports the expected number of active MLD links.
+    """
+    deadline = time.monotonic() + MLD_LINK_STATE_TIMEOUT_SEC
+    while True:
+        if get_mld_link_present(initialize, "controller", expected_link_count=expected_link_count):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(MLD_LINK_STATE_POLL_INTERVAL_SEC, remaining))
+
 def validate_agent_traffic( initialize, capture_paths, message_types, message_tlv_types=None ):
     """
     Syntax: validate_agent_traffic(initialize, capture_paths, message_types, message_tlv_types=None)
@@ -86,6 +116,7 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
         report_logger.print_error(f"FAIL: Could not read Controller AL MAC: {error}")
         return False
     validation_passed = True
+    packets_by_capture = {}
     for extender, capture_path in capture_paths.items():
         if not capture_path:
             report_logger.print_error( f"FAIL: No packet capture is available for {extender}" )
@@ -93,9 +124,11 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
             continue
         try:
             agent_mac = initialize.get_al_mac_address(extender, "cli")
-            packets = reassemble_packets(capture_path)
+            if capture_path not in packets_by_capture:
+                packets_by_capture[capture_path] = reassemble_packets(capture_path)
+            packets = packets_by_capture[capture_path]
             if message_tlv_types is None:
-                found_message_types = [ message_type for message_type in message_types if any( check_message_presence( packets, message_type, src_mac=source, dst_mac=destination, ) for source, destination in ( (controller_mac, agent_mac), (agent_mac, controller_mac), ) ) ]
+                found_message_types = [ message_type for message_type in message_types if any( check_message_presence( packets, message_type, src_mac=source, dst_mac=destination ) for source, destination in ( (controller_mac, agent_mac), (agent_mac, controller_mac) ) ) ]
                 if not found_message_types:
                     report_logger.print_error( f"FAIL: No expected Controller/{extender} IEEE 1905 " f"traffic in {capture_path}" )
                     validation_passed = False
@@ -106,8 +139,8 @@ def validate_agent_traffic( initialize, capture_paths, message_types, message_tl
                 continue
             for message_type in message_types:
                 message_payloads = []
-                for source, destination in ( (controller_mac, agent_mac), (agent_mac, controller_mac), ):
-                    message_payloads.extend( check_message_presence( packets, message_type, src_mac=source, dst_mac=destination, ) or [] )
+                for source, destination in ( (controller_mac, agent_mac), (agent_mac, controller_mac) ):
+                    message_payloads.extend( check_message_presence( packets, message_type, src_mac=source, dst_mac=destination ) or [] )
                 if not message_payloads:
                     report_logger.print_error( f"FAIL: CMDU 0x{message_type:04X} was not captured " f"for {extender}" )
                     validation_passed = False
@@ -148,7 +181,7 @@ def get_configuration_parameter(initialize, device: str, parameter: str):
     if parameter in RADIO_STATE_PARAMETERS:
         return initialize.get_radio_state(device, parameter, method="cli")
     if parameter in CONFIGURATION_CHANNEL_BANDS:
-        band = CONFIGURATION_CHANNEL_BANDS[parameter][0]
+        band = CONFIGURATION_CHANNEL_BANDS[parameter]
         return initialize.get_operating_channel(device, band)
     raise ValueError(f"Unsupported propagation parameter: {parameter}")
 
@@ -156,9 +189,8 @@ def set_controller_configuration_parameter(initialize, parameter: str, current_v
     """
     Syntax: set_controller_configuration_parameter(initialize, parameter, current_value)
     Description: Update a supported Controller SSID, radio state, or operating
-                 channel. SSIDs are randomized, radio states are toggled, and
-                 channel settings select a random configured value different
-                 from the current channel.
+                 channel. SSIDs and channels are selected randomly from the
+                 available GUI options, and radio states are toggled.
     Parameters:
         initialize - Testbed initialization and device interface.
         parameter - Supported configuration key to update.
@@ -188,12 +220,13 @@ def set_controller_configuration_parameter(initialize, parameter: str, current_v
             current_channel = int(current_value)
         except (TypeError, ValueError) as error:
             raise ValueError( f"Invalid current channel for {parameter}: {current_value!r}" ) from error
-        band, channel_candidates = CONFIGURATION_CHANNEL_BANDS[parameter]
-        available_channels = [channel for channel in channel_candidates if channel != current_channel]
+        band = CONFIGURATION_CHANNEL_BANDS[parameter]
+        available_channels = initialize.get_available_channels_for_band("controller", band)
+        available_channels = sorted(set(available_channels) - {current_channel})
         if not available_channels:
-            raise ValueError(f"No alternate channel is available for {parameter}")
+            raise ValueError(f"No alternate channel is available for {parameter} in the UI")
         target_value = random.choice(available_channels)
-        initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14, )
+        initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14 )
         return target_value
     raise ValueError(f"Unsupported propagation parameter: {parameter}")
 
@@ -233,7 +266,7 @@ def get_configuration_mismatches(initialize, agents: list, parameter: str, expec
             observed.setdefault(agent, failure)
     return mismatches, observed
 
-def wait_for_configuration_propagation( initialize, agents: list, parameter: str, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC, ):
+def wait_for_configuration_propagation( initialize, agents: list, parameter: str, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC):
     """
     Syntax: wait_for_configuration_propagation(initialize, agents, parameter, expected_value, timeout=CONFIGURATION_PROPAGATION_TIMEOUT_SEC)
     Description: Poll agents until they report the expected configuration value
@@ -328,8 +361,8 @@ def restore_controller_configuration_parameter( initialize, parameter: str, orig
     if str(current_value) == str(original_value):
         return
     if parameter in CONFIGURATION_CHANNEL_BANDS:
-        band, _ = CONFIGURATION_CHANNEL_BANDS[parameter]
-        initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14, )
+        band = CONFIGURATION_CHANNEL_BANDS[parameter]
+        initialize.set_channel_preference_for_band( "controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14 )
 
 def restore_controller_radio_state(initialize, parameter: str, devices: list) -> bool:
     """

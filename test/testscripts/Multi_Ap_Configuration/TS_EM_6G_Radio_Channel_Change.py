@@ -1,18 +1,29 @@
+# If not stated otherwise in this file or this component LICENSE file the
+# following copyright and licenses apply:
+#
 # Copyright 2026 RDK Management
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
+#
 # http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import time
-
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
-from packet_analyzer.ieee1905_utils import *
 import rdkbmeshzap.common_utils.device_utils as device_utils
 from rdkbmeshzap.common_utils import *
 
 def test_em_6g_radio_channel_change(initialize):
-    """Change the Controller's 6 GHz channel and verify Extender propagation."""
+    """
+    Change the Controller's 6 GHz channel and verify Extender propagation.
+    """
     report_logger.print_test("Entering test_em_6g_radio_channel_change")
     capture_started = False
     capture_filename = None
@@ -62,7 +73,12 @@ def test_em_6g_radio_channel_change(initialize):
                 try:
                     capture_path = device_utils.stop_and_collect_capture(initialize, "controller", capture_filename)
                     capture_started = False
-                    packet_validation_passed = validate_agent_traffic( initialize, {extender: capture_path for extender in extenders}, ( MSG_TYPE_CHANNEL_SELECTION_REQUEST, MSG_TYPE_CHANNEL_SELECTION_RESPONSE, MSG_TYPE_OPERATING_CHANNEL_REPORT, ), { MSG_TYPE_CHANNEL_SELECTION_REQUEST: TLV_TYPE_CHANNEL_PREFERENCE, MSG_TYPE_CHANNEL_SELECTION_RESPONSE: TLV_TYPE_CHANNEL_SELECTION_RESPONSE, MSG_TYPE_OPERATING_CHANNEL_REPORT: TLV_TYPE_OPERATING_CHANNEL, }, )
+                    packet_validation_passed = validate_agent_traffic(
+                        initialize,
+                        {extender: capture_path for extender in extenders},
+                        CHANNEL_CHANGE_VALIDATION_MESSAGE_TYPES,
+                        CHANNEL_CHANGE_VALIDATION_MESSAGE_TLV_TYPES,
+                    )
                 except Exception as error:
                     report_logger.print_error(f"FAIL: Could not collect or validate the channel-change capture: {error}")
                     packet_validation_passed = False

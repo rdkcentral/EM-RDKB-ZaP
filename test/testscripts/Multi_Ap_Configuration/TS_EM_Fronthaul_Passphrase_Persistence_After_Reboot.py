@@ -16,12 +16,13 @@
 # limitations under the License.
 
 import time
-
 from rdkbmeshzap.common_utils import client_utils, device_utils, recovery_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import get_random_password
 
 def test_em_fronthaul_passphrase_persistence_after_reboot(initialize):
-    """Verify that a changed Controller fronthaul passphrase persists after reboot."""
+    """
+    Verify that a changed Controller fronthaul passphrase persists after reboot.
+    """
     report_logger.print_test("Entering test_em_fronthaul_passphrase_persistence_after_reboot")
     clients = []
     original_ssid = None

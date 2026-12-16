@@ -1,8 +1,19 @@
+# If not stated otherwise in this file or this component LICENSE file the
+# following copyright and licenses apply:
+#
 # Copyright 2026 RDK Management
+#
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
+#
 # http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import time
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
@@ -13,7 +24,9 @@ from packet_analyzer.ieee1905_utils import MSG_TYPE_AP_AUTOCONFIGURATION_RENEW
 from rdkbmeshzap.common_utils import device_utils, report_logger
 
 def test_em_6g_radio_enable_disable(initialize):
-    """Disable the 6 GHz radio and restore it through the Controller GUI."""
+    """
+    Disable the 6 GHz radio and restore it through the Controller GUI.
+    """
     report_logger.print_test("Entering test_em_6g_radio_enable_disable")
     radio_state_needs_restore = False
     capture_started = False

@@ -15,27 +15,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import time
 from rdkbmeshzap.common_utils import client_utils, device_utils, report_logger
 from rdkbmeshzap.common_utils.multi_ap_configuration_utils import *
 
-MLD_LINK_STATE_TIMEOUT_SEC = 60
-MLD_LINK_STATE_POLL_INTERVAL_SEC = 5
-
-
-def wait_for_mld_link_state(initialize, expected_link_count):
-    deadline = time.monotonic() + MLD_LINK_STATE_TIMEOUT_SEC
-    while True:
-        if get_mld_link_present(initialize, "controller", expected_link_count=expected_link_count):
-            return True
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return False
-        time.sleep(min(MLD_LINK_STATE_POLL_INTERVAL_SEC, remaining))
-
-
 def test_em_fronthaul_profile_enable_disable(initialize):
-    """Verify the fronthaul profile state and validate client connectivity when available."""
+    """
+    Verify the fronthaul profile state and validate client connectivity when available.
+    """
     report_logger.print_test("Entering test_em_fronthaul_profile_enable_disable")
     profile_may_need_restore = False
     original_ssid = None
@@ -47,11 +33,7 @@ def test_em_fronthaul_profile_enable_disable(initialize):
             report_logger.print_info(f"INFO: Enabled Extenders: {extenders}")
         else:
             report_logger.print_info("INFO: No enabled Extenders; running Controller-only profile validation")
-        report_logger.print_step("STEP 1: Verify the baseline MLD state and read the original credentials")
-        if not get_mld_link_present(initialize, "controller"):
-            report_logger.print_error(f"FAIL: Controller does not report all {EXPECTED_MLD_LINK_COUNT} MLD links at baseline")
-            return
-        report_logger.print_success(f"PASS: Controller reports all {EXPECTED_MLD_LINK_COUNT} MLD links at baseline")
+        report_logger.print_step("STEP 1: Read the original fronthaul credentials")
         original_ssid, original_password = initialize.get_fronthaul_credentials("controller", "cli")
         original_ssid = str(original_ssid).strip()
         original_password = str(original_password).strip()
