@@ -154,19 +154,6 @@ class FeatureInterfaceGUI(DatabaseModule,
                 f"Could not read AP Metrics reporting interval: {error}"
             ) from error
 
-    def set_channel_preference_for_band(self, device: str, band: str, uncheck_channel: int, check_channel: int, priority: int):
-        """
-        Set and apply a radio-band channel preference.
-        """
-        zi_logger.print_context()
-        self._create_ui_obj(device)
-        self.ui_obj.ui_navigate_to_home_page(device)
-        time.sleep(3)
-        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
-        time.sleep(3)
-        self.apply_channel_preference(band, uncheck_channel, check_channel, priority)
-        time.sleep(3)
-
     def get_available_channels_for_band(self, device: str, band: str) -> list[int]:
         """
         Get enabled channel options for a radio band.
@@ -197,11 +184,16 @@ class FeatureInterfaceGUI(DatabaseModule,
                 raise ValueError(f"Invalid channel value in UI: {channel_value!r}") from error
         return sorted(channels)
 
-    def apply_channel_preference(self, band: str, uncheck_channel: int, check_channel: int, priority: int):
+    def apply_channel_preference(self, device: str, band: str, uncheck_channel: int, check_channel: int, priority: int):
         """
-        Select a channel and apply its preference.
+        Set and apply a channel preference in Wireless Settings.
         """
         zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
+        time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
         page = self.ui_obj._page
         try:
             if band != "2.4":
@@ -230,6 +222,7 @@ class FeatureInterfaceGUI(DatabaseModule,
                 except Exception:
                     pass
                 page.locator("#save-radio-settings").click()
+            time.sleep(3)
         except PlaywrightTimeoutError as error:
             raise Exception(f"Timeout occurred while setting channel preference: {error}")
         except Exception as error:
@@ -238,17 +231,17 @@ class FeatureInterfaceGUI(DatabaseModule,
 
     def set_channel_preference_for_2_4_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 2.4 GHz band via the GUI."""
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "2.4", uncheck_channel, check_channel, priority)
 
     def set_channel_preference_for_5g_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 5 GHz band via the GUI."""
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "5", uncheck_channel, check_channel, priority)
 
     def set_channel_preference_for_6g_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 6 GHz band via the GUI."""
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "6", uncheck_channel, check_channel, priority)
 
     def set_fronthaul_network_state(self,

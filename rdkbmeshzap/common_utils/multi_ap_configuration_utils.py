@@ -202,7 +202,7 @@ def set_controller_configuration_parameter(initialize, parameter: str, current_v
         if not available_channels:
             raise ValueError(f"No alternate channel is available for {parameter} in the UI")
         target_value = random.choice(available_channels)
-        initialize.set_channel_preference_for_band("controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14)
+        initialize.apply_channel_preference("controller", band, uncheck_channel=current_channel, check_channel=target_value, priority=14)
         return target_value
     raise ValueError(f"Unsupported propagation parameter: {parameter}")
 
@@ -325,7 +325,7 @@ def restore_controller_configuration_parameter(initialize, parameter: str, origi
         return
     if parameter in CONFIGURATION_CHANNEL_BANDS:
         band = CONFIGURATION_CHANNEL_BANDS[parameter]
-        initialize.set_channel_preference_for_band("controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14)
+        initialize.apply_channel_preference("controller", band, uncheck_channel=current_value, check_channel=original_value, priority=14)
 
 def restore_controller_radio_state(initialize, parameter: str, devices: list) -> bool:
     """
