@@ -384,9 +384,16 @@ class FeatureInterface(FeatureInterfaceModules):
         """
         Set the channel preference for a radio band on the device.
         """
+        return self.apply_channel_preference(
+            device, band, uncheck_channel, check_channel, priority)
+
+    def apply_channel_preference(self,device: str,band: str,uncheck_channel: int,check_channel: int,priority: int):
+        """
+        Apply a channel preference for a radio band on the device.
+        """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object('gui')
-        iface_obj.set_channel_preference_for_band(
+        return iface_obj.set_channel_preference_for_band(
             device, band, uncheck_channel, check_channel, priority)
 
     def get_available_channels_for_band(self, device: str, band: str) -> list[int]:

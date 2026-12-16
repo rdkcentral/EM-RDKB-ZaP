@@ -237,6 +237,61 @@ class FeatureUi(DatabaseModule):
             zi_logger.log(f"Failed to reset WiFi")
             raise Exception(f"ERROR : {ERR}")
 
+    def click_visible_control(self, control):
+        for index in range(control.count()):
+            candidate = control.nth(index)
+            if candidate.is_visible() and candidate.is_enabled():
+                candidate.click()
+                self._page.wait_for_timeout(500)
+                return True
+        return False
+
+    def find_visible_channel_row(self, channel):
+        rows = self._page.locator(f"div.list-row[data-channel=\"{channel}\"]")
+        for index in range(rows.count()):
+            row = rows.nth(index)
+            if row.is_visible():
+                return row
+        return None
+
+    def select_channel_band(self, band: str):
+        band_labels = {
+            "2.4": ("2.4 GHz", "2.4G", "2G"),
+            "5": ("5 GHz", "5G"),
+            "6": ("6 GHz", "6G"),
+        }
+        if band not in band_labels:
+            raise ValueError(f"Unsupported channel band: {band}")
+
+        for value in (band, *band_labels[band]):
+            selectors = (
+                f"[data-band=\"{value}\"]",
+                f"[data-radio-band=\"{value}\"]",
+                f"[data-frequency-band=\"{value}\"]",
+            )
+            for selector in selectors:
+                if self.click_visible_control(self._page.locator(selector)):
+                    return
+
+        for label in band_labels[band]:
+            control = self._page.get_by_role("tab", name=label, exact=False)
+            if self.click_visible_control(control):
+                return
+
+        for label in band_labels[band]:
+            selectors = (
+                f"button:has-text('{label}')",
+                f"a:has-text('{label}')",
+                f"label:has-text('{label}')",
+                f"[role='button']:has-text('{label}')",
+                f"li:has-text('{label}')",
+            )
+            for selector in selectors:
+                if self.click_visible_control(self._page.locator(selector)):
+                    return
+
+        raise Exception(f"Unable to select {band} GHz radio band in Wireless Settings")
+
     def set_fronthaul_network_state(self, profile, enable: bool):
         """
         Toggle the enable/disable checkbox for a network profile and save.

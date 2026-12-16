@@ -45,7 +45,7 @@ def test_em_2g_radio_enable_disable(initialize):
         baseline_read_failures = []
         for device in devices:
             try:
-                baseline_states[device] = initialize.get_radio_state( device, "radio_2_4", method="cli" )
+                baseline_states[device] = initialize.get_radio_state(device, "radio_2_4", method="cli")
             except Exception as error:
                 report_logger.print_error(f"FAIL: Could not read baseline 2.4 GHz radio state on {device}: {error}")
                 baseline_read_failures.append(device)

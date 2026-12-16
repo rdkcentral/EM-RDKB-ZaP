@@ -177,32 +177,8 @@ class FeatureInterfaceGUI(DatabaseModule,
         time.sleep(3)
         self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
         time.sleep(3)
-        return self.ui_get_available_channels(band)
-
-    def click_visible_control(self, control):
-        """Click the first visible and enabled control."""
-        page = self.ui_obj._page
-        for index in range(control.count()):
-            candidate = control.nth(index)
-            if candidate.is_visible() and candidate.is_enabled():
-                candidate.click()
-                page.wait_for_timeout(500)
-                return True
-        return False
-
-    def find_visible_channel_row(self, channel):
-        """Find the visible row for a channel."""
-        rows = self.ui_obj._page.locator(f"div.list-row[data-channel=\"{channel}\"]")
-        for index in range(rows.count()):
-            row = rows.nth(index)
-            if row.is_visible():
-                return row
-        return None
-
-    def ui_get_available_channels(self, band: str) -> list[int]:
-        """Get enabled channels for the selected radio band."""
         if band != "2.4":
-            self.select_channel_band(band)
+            self.ui_obj.select_channel_band(band)
         rows = self.ui_obj._page.locator("div.list-row[data-channel]")
         channels = set()
         for index in range(rows.count()):
@@ -221,55 +197,21 @@ class FeatureInterfaceGUI(DatabaseModule,
                 raise ValueError(f"Invalid channel value in UI: {channel_value!r}") from error
         return sorted(channels)
 
-    def select_channel_band(self, band: str):
-        """Select a radio band in Wireless Settings."""
-        band_labels = {
-            "2.4": ("2.4 GHz", "2.4G", "2G"),
-            "5": ("5 GHz", "5G"),
-            "6": ("6 GHz", "6G"),
-        }
-        if band not in band_labels:
-            raise ValueError(f"Unsupported channel band: {band}")
-        page = self.ui_obj._page
-        for value in (band, *band_labels[band]):
-            selectors = (
-                f"[data-band=\"{value}\"]",
-                f"[data-radio-band=\"{value}\"]",
-                f"[data-frequency-band=\"{value}\"]",
-            )
-            for selector in selectors:
-                if self.click_visible_control(page.locator(selector)):
-                    return
-        for label in band_labels[band]:
-            control = page.get_by_role("tab", name=label, exact=False)
-            if self.click_visible_control(control):
-                return
-        for label in band_labels[band]:
-            selectors = (
-                f"button:has-text('{label}')",
-                f"a:has-text('{label}')",
-                f"label:has-text('{label}')",
-                f"[role='button']:has-text('{label}')",
-                f"li:has-text('{label}')",
-            )
-            for selector in selectors:
-                if self.click_visible_control(page.locator(selector)):
-                    return
-        raise Exception(f"Unable to select {band} GHz radio band in Wireless Settings")
-
     def apply_channel_preference(self, band: str, uncheck_channel: int, check_channel: int, priority: int):
-        """Select a channel and apply its preference."""
+        """
+        Select a channel and apply its preference.
+        """
         zi_logger.print_context()
         page = self.ui_obj._page
         try:
             if band != "2.4":
-                self.select_channel_band(band)
-            uncheck_row = self.find_visible_channel_row(uncheck_channel)
+                self.ui_obj.select_channel_band(band)
+            uncheck_row = self.ui_obj.find_visible_channel_row(uncheck_channel)
             if uncheck_row is not None:
                 uncheck_checkbox = uncheck_row.locator("input.ch-check").first
                 if uncheck_checkbox.is_checked():
                     uncheck_checkbox.evaluate("(element) => element.click()")
-            check_row = self.find_visible_channel_row(check_channel)
+            check_row = self.ui_obj.find_visible_channel_row(check_channel)
             if check_row is None:
                 raise Exception(f"Channel row not visible for channel: {check_channel}")
             check_checkbox = check_row.locator("input.ch-check").first
