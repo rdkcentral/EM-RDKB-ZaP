@@ -199,6 +199,31 @@ class FeatureInterfaceCLI(DatabaseModule,
             "link_ids": link_ids, "link_macs": link_macs, "radios": radios,
         }
 
+    def get_radio_state(self, device: str, parameter: str) -> bool:
+        """
+        Return whether the device's MLD reports an active link in a radio band.
+        """
+        if parameter == "radio_2_4":
+            frequency_range = (2400, 2500)
+        elif parameter == "radio_5":
+            frequency_range = (5000, 5924)
+        elif parameter == "radio_6":
+            frequency_range = (5925, 7125)
+        else:
+            raise ValueError(f"Unsupported radio-state parameter: {parameter}")
+        mld_ifname = self.db_obj.read_from_database(device, "mld_ifname")
+        mld_iface_index = self.db_obj.read_from_database(device, "mld_iface_index")
+        if not mld_ifname or mld_iface_index is None:
+            raise ValueError(f"Missing MLD interface configuration for {device}")
+        interface = f"{mld_ifname}{mld_iface_index}"
+        interface_details = self.get_iw_interface_details(device, interface)
+        lower_frequency, upper_frequency = frequency_range
+        return any(
+            (match := re.search(r"channel\s+\d+\s+\((\d+)\s+MHz\)", line))
+            and lower_frequency <= int(match.group(1)) <= upper_frequency
+            for line in interface_details["lines"]
+        )
+
     def get_iw_link_details(self, device: str, interface: str, value: str) -> list:
         """
         Return normalized details from ``iw dev <interface> link`` output.
@@ -537,31 +562,17 @@ class FeatureInterfaceCLI(DatabaseModule,
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
-        band_filters = {
-            "2.4": "$4 >= 2400 && $4 <= 2483.5",
-            "5": "$4 >= 5000 && $4 <= 5900",
-            "6": "$4 >= 5925 && $4 <= 7125"
-        }
-        if band not in band_filters:
+        band_ranges = {"2.4": (2400, 2483.5), "5": (5000, 5900), "6": (5925, 7125)}
+        if band not in band_ranges:
             raise ValueError(f"Unsupported band: {band}")
-        command = (
-            f"iw dev mld0 info | "
-            f"awk -F'[ ()]+' '/channel/ && {band_filters[band]} {{print $3}}'"
-        )
-        output, error = connection_obj.execute_command(
-            device, command,
-            return_stderr=True
-        )
+        lower_frequency, upper_frequency = band_ranges[band]
+        command = f"iw dev mld0 info | awk '$1 == \"channel\" {{ frequency = $3; gsub(/[()]/, \"\", frequency); if (frequency >= {lower_frequency} && frequency <= {upper_frequency}) print $2 }}'"
+        output, error = connection_obj.execute_command(device, command,return_stderr=True)
         if error:
-            raise RuntimeError(
-                f"Command execution failed: {command}. stderr: {error.strip()}"
-            )
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         output = output.strip()
         if not output:
-            raise RuntimeError(
-                f"No operating channel found for band {band} on device {device}. "
-                f"Command: {command}"
-            )
+            raise RuntimeError(f"No operating channel found for band {band} on device {device}.Command: {command}")
         return int(output)
 
     def copy_file_to_remote(self,

@@ -36,6 +36,7 @@ from zaero.bridge.database_module import DatabaseModule
 from zaero.bridge.connection_modules import ConnectionModules
 from zaero.bridge.ui_modules import UiModules
 import zaero.utils.zi_logger as zi_logger
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 import time
 
 class FeatureInterfaceGUI(DatabaseModule,
@@ -153,15 +154,9 @@ class FeatureInterfaceGUI(DatabaseModule,
                 f"Could not read AP Metrics reporting interval: {error}"
             ) from error
 
-    def set_channel_preference_for_band(
-            self,
-            device: str,
-            band: str,
-            uncheck_channel: int,
-            check_channel: int,
-            priority: int):
+    def get_available_channels_for_band(self, device: str, band: str) -> list[int]:
         """
-        Set the channel preference for a radio band on the device via the GUI.
+        Get enabled channel options for a radio band.
         """
         zi_logger.print_context()
         self._create_ui_obj(device)
@@ -169,23 +164,84 @@ class FeatureInterfaceGUI(DatabaseModule,
         time.sleep(3)
         self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
         time.sleep(3)
-        self.ui_obj.apply_channel_preference(
-            band, uncheck_channel, check_channel, priority)
+        if band != "2.4":
+            self.ui_obj.select_channel_band(band)
+        rows = self.ui_obj._page.locator("div.list-row[data-channel]")
+        channels = set()
+        for index in range(rows.count()):
+            row = rows.nth(index)
+            if not row.is_visible():
+                continue
+            checkbox = row.locator("input.ch-check").first
+            if checkbox.count() == 0:
+                raise RuntimeError("Visible channel row does not contain a channel checkbox")
+            if not checkbox.is_enabled():
+                continue
+            channel_value = row.get_attribute("data-channel")
+            try:
+                channels.add(int(channel_value))
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"Invalid channel value in UI: {channel_value!r}") from error
+        return sorted(channels)
+
+    def apply_channel_preference(self, device: str, band: str, uncheck_channel: int, check_channel: int, priority: int):
+        """
+        Set and apply a channel preference in Wireless Settings.
+        """
+        zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
         time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
+        page = self.ui_obj._page
+        try:
+            if band != "2.4":
+                self.ui_obj.select_channel_band(band)
+            uncheck_row = self.ui_obj.find_visible_channel_row(uncheck_channel)
+            if uncheck_row is not None:
+                uncheck_checkbox = uncheck_row.locator("input.ch-check").first
+                if uncheck_checkbox.is_checked():
+                    uncheck_checkbox.evaluate("(element) => element.click()")
+            check_row = self.ui_obj.find_visible_channel_row(check_channel)
+            if check_row is None:
+                raise Exception(f"Channel row not visible for channel: {check_channel}")
+            check_checkbox = check_row.locator("input.ch-check").first
+            if not check_checkbox.is_checked():
+                check_checkbox.evaluate("(element) => element.click()")
+            pref_select = check_row.locator("select.pref-inline-dd").first
+            pref_btn = check_row.locator("button.pref-choose").first
+            if pref_btn.count() > 0 and pref_btn.is_enabled():
+                pref_btn.click()
+            if pref_select.count() > 0:
+                pref_select.evaluate("el => el.removeAttribute('hidden')")
+                pref_select.select_option(str(priority))
+            if page.locator("#save-radio-settings").count() > 0:
+                try:
+                    page.wait_for_selector("#save-radio-settings:not([disabled])", timeout=5000)
+                except Exception:
+                    pass
+                page.locator("#save-radio-settings").click()
+            time.sleep(3)
+        except PlaywrightTimeoutError as error:
+            raise Exception(f"Timeout occurred while setting channel preference: {error}")
+        except Exception as error:
+            zi_logger.log(f"Failed to set channel preference: {error}")
+            raise Exception(f"ERROR : {error}")
 
     def set_channel_preference_for_2_4_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 2.4 GHz band via the GUI."""
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "2.4", uncheck_channel, check_channel, priority)
 
     def set_channel_preference_for_5g_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 5 GHz band via the GUI."""
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "5", uncheck_channel, check_channel, priority)
 
     def set_channel_preference_for_6g_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """Set the channel preference for the 6 GHz band via the GUI."""
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "6", uncheck_channel, check_channel, priority)
 
     def set_fronthaul_network_state(self,
@@ -205,6 +261,88 @@ class FeatureInterfaceGUI(DatabaseModule,
         time.sleep(3)
         return result
 
+    def set_radio_state(self, device: str, band: str, enable: bool) -> bool:
+        """
+        Set the radio state for a band in Wireless Settings.
+        """
+        zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
+        time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
+        return self.ui_set_radio_state(band, enable)
+
+    def ui_set_radio_state(self, band: str, enable: bool) -> bool:
+        """Set, apply, and verify a Fronthaul radio setting."""
+        band_controls = {
+            "2g": ("#band-24", "2.4 GHz"),
+            "5g": ("#band-5", "5 GHz"),
+            "6g": ("#band-6", "6 GHz"),
+        }
+        control = band_controls.get(band)
+        if control is None:
+            zi_logger.log(f"FAIL: Unsupported radio band: {band}")
+            return False
+        checkbox_selector, band_name = control
+        page = self.ui_obj._page
+        if not page:
+            zi_logger.log("FAIL: UI page not initialized")
+            return False
+        edit_button = page.locator("button[onclick*=\"editProfile('Fronthaul')\"]")
+        if edit_button.count() != 1:
+            zi_logger.log("FAIL: Could not uniquely locate the Fronthaul profile Edit button")
+            return False
+        edit_dialog_open = True
+        try:
+            edit_button.click()
+            checkbox = page.locator(checkbox_selector)
+            if checkbox.count() != 1:
+                zi_logger.log(f"FAIL: Could not uniquely locate the {band_name} radio checkbox")
+                return False
+            desired_state = bool(enable)
+            current_state = checkbox.is_checked()
+            if current_state == desired_state:
+                checkbox.set_checked(not desired_state)
+            if checkbox.is_checked() != desired_state:
+                checkbox.set_checked(desired_state)
+            if checkbox.is_checked() != desired_state:
+                zi_logger.log(f"FAIL: {band_name} radio checkbox did not change to {desired_state}")
+                return False
+            save_button = page.get_by_role("button", name="Save Profile", exact=True)
+            if save_button.count() != 1:
+                zi_logger.log("FAIL: Could not uniquely locate the radio settings Save button")
+                return False
+            save_button.click()
+            page.wait_for_selector("#save-profile-settings:not([disabled])", timeout=15000)
+            apply_button = page.locator("#save-profile-settings")
+            if apply_button.count() != 1:
+                zi_logger.log("FAIL: Could not uniquely locate the Apply Network profile button")
+                return False
+            apply_button.click()
+            edit_dialog_open = False
+            edit_button.click()
+            edit_dialog_open = True
+            saved_checkbox = page.locator(checkbox_selector)
+            if saved_checkbox.count() != 1:
+                zi_logger.log(f"FAIL: Could not verify the saved {band_name} radio setting")
+                return False
+            if saved_checkbox.is_checked() != desired_state:
+                zi_logger.log(f"FAIL: Saved {band_name} radio setting did not persist as {desired_state}")
+                return False
+            self.ui_obj.ui_close_profile_dialog(checkbox_selector)
+            edit_dialog_open = False
+        except PlaywrightTimeoutError as error:
+            zi_logger.log(f"FAIL: Timed out updating the radio settings: {error}")
+            return False
+        finally:
+            if edit_dialog_open:
+                try:
+                    self.ui_obj.ui_close_profile_dialog(checkbox_selector)
+                except Exception as error:
+                    zi_logger.log(f"FAIL: Could not close the Fronthaul profile dialog: {error}")
+        return True
+
     def get_fronthaul_password(self,
             device: str) -> str:
         """
@@ -217,6 +355,19 @@ class FeatureInterfaceGUI(DatabaseModule,
         self.ui_obj.ui_navigate_to_required_page( "Wireless Settings")
         time.sleep(3)
         return self.ui_obj.ui_get_input_value("Fronthaul", "#profile-passphrase")
+
+    def set_fronthaul_password(self, device: str, password: str) -> None:
+        """
+        Set the fronthaul password in the GUI Application.
+        """
+        zi_logger.print_context()
+        self._create_ui_obj(device)
+        self.ui_obj.ui_navigate_to_home_page(device)
+        time.sleep(3)
+        self.ui_obj.ui_navigate_to_required_page("Wireless Settings")
+        time.sleep(3)
+        self.ui_obj.ui_update_input_and_save("Fronthaul", "#profile-passphrase", password)
+        time.sleep(3)
 
     def get_security_mode(self,device: str) -> str:
         """

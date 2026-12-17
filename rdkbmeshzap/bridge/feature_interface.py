@@ -107,6 +107,15 @@ class FeatureInterface(FeatureInterfaceModules):
             return iface_obj.get_iw_interface_details(device, interface)
         return iface_obj.get_iw_interface_details(device, interface, iw_dev_output=iw_dev_output)
 
+    def get_radio_state(self, device: str, parameter: str,
+                        method: str = 'cli') -> bool:
+        """
+        Get whether the requested radio band is active on a device.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_radio_state(device, parameter)
+
     def get_iw_link_details(self, device: str, interface: str, value: str, method: str = 'cli') -> list:
         """
         Get normalized details from ``iw dev <interface> link`` output.
@@ -241,6 +250,15 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.get_fronthaul_credentials(device)
 
+    def set_fronthaul_password(self, device: str, password: str,
+                               method: str = 'gui') -> None:
+        """
+        Set the fronthaul passphrase through the selected interface.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        iface_obj.set_fronthaul_password(device, password)
+
     def get_fronthaul_bssids(self, device: str,
                              method: str = 'cli') -> list:
         """
@@ -303,10 +321,7 @@ class FeatureInterface(FeatureInterfaceModules):
         iw_dev_interfce_info = self.get_iw_dev_interface_info(device, iface=interface)
         return iface_obj.get_mld_status(iw_dev_interfce_info)
 
-    def get_operating_channel(self,
-                            device: str,
-                            band: str,
-                            method: str = 'cli') -> int:
+    def get_operating_channel(self,device: str,band: str,method: str = 'cli') -> int:
         """
         Get the operating channel for the specified band.
 
@@ -359,40 +374,41 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.stop_service(device, service_name)
 
-    def set_channel_preference_for_band(
-            self,
-            device: str,
-            band: str,
-            uncheck_channel: int,
-            check_channel: int,
-            priority: int):
+    def apply_channel_preference(self,device: str,band: str,uncheck_channel: int,check_channel: int,priority: int):
         """
-        Set the channel preference for a radio band on the device.
+        Apply a channel preference for a radio band on the device.
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object('gui')
-        iface_obj.set_channel_preference_for_band(
-            device, band, uncheck_channel, check_channel, priority)
+        return iface_obj.apply_channel_preference(device, band, uncheck_channel, check_channel, priority)
+
+    def get_available_channels_for_band(self, device: str, band: str) -> list[int]:
+        """
+        Get the enabled channel options for a radio band from the GUI.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object('gui')
+        return iface_obj.get_available_channels_for_band(device, band)
 
     def set_channel_preference_for_2_4_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """
         Set the channel preference for the 2.4 GHz band on the device.
         """
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "2.4", uncheck_channel, check_channel, priority)
 
     def set_channel_preference_for_5g_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """
         Set the channel preference for the 5 GHz band on the device.
         """
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "5", uncheck_channel, check_channel, priority)
 
     def set_channel_preference_for_6g_band(self, device: str, uncheck_channel: int, check_channel: int, priority: int):
         """
         Set the channel preference for the 6 GHz band on the device.
         """
-        return self.set_channel_preference_for_band(
+        return self.apply_channel_preference(
             device, "6", uncheck_channel, check_channel, priority)
 
     def set_fronthaul_network_state(self,
@@ -406,7 +422,16 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.set_fronthaul_network_state(device, profile_identifier, enable)
-    
+
+    def set_radio_state(self, device: str, band: str, enable: bool,
+                        method: str = "gui") -> bool:
+        """
+        Set the specified radio band state on the device.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.set_radio_state(device, band, enable)
+
     def get_fronthaul_password(self,
         device: str,
         method = 'gui') -> str:

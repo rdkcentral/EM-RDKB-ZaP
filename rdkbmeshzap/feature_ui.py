@@ -215,6 +215,17 @@ class FeatureUi(DatabaseModule):
         except Exception as e:
             zi_logger.log(f"Failed to set dialog handler: {e}")
 
+    def ui_close_profile_dialog(self, checkbox_selector: str) -> None:
+        """
+        Close the Fronthaul profile edit dialog.
+        """
+        cancel_button = self._page.get_by_role("button", name="Cancel", exact=True)
+        if cancel_button.count() == 1:
+            cancel_button.click()
+        else:
+            self._page.keyboard.press("Escape")
+            self._page.locator(checkbox_selector).wait_for(state="hidden", timeout=5000)
+
     def ui_click_button(self, btn_name):
         zi_logger.print_context()
         try:        
@@ -259,8 +270,7 @@ class FeatureUi(DatabaseModule):
                 f"[data-frequency-band=\"{value}\"]",
             )
             for selector in selectors:
-                control = self._page.locator(selector)
-                if self.click_visible_control(control):
+                if self.click_visible_control(self._page.locator(selector)):
                     return
 
         for label in band_labels[band]:
@@ -277,57 +287,10 @@ class FeatureUi(DatabaseModule):
                 f"li:has-text('{label}')",
             )
             for selector in selectors:
-                control = self._page.locator(selector)
-                if self.click_visible_control(control):
+                if self.click_visible_control(self._page.locator(selector)):
                     return
 
         raise Exception(f"Unable to select {band} GHz radio band in Wireless Settings")
-
-    def apply_channel_preference(self, band: str, uncheck_channel: int, check_channel: int, priority: int):
-        zi_logger.print_context()
-        try:
-            if band != "2.4":
-                self.select_channel_band(band)
-
-            # uncheck previous channel if checked
-            uncheck_row = self.find_visible_channel_row(uncheck_channel)
-            if uncheck_row is not None:
-                uncheck_checkbox = uncheck_row.locator("input.ch-check").first
-                if uncheck_checkbox.is_checked():
-                    uncheck_checkbox.evaluate("(element) => element.click()")
-
-            # check desired channel
-            check_row = self.find_visible_channel_row(check_channel)
-            if check_row is None:
-                raise Exception(f"Channel row not visible for channel: {check_channel}")
-            check_checkbox = check_row.locator("input.ch-check").first
-            if not check_checkbox.is_checked():
-                check_checkbox.evaluate("(element) => element.click()")
-            # set preference dropdown for checked channel
-            # the select is inside the same row with class pref-inline-dd
-            pref_select = check_row.locator("select.pref-inline-dd").first
-            # if the pref-choose button needs to be clicked to enable the select, click it
-            pref_btn = check_row.locator("button.pref-choose").first
-            if pref_btn.count() > 0 and pref_btn.is_enabled():
-                pref_btn.click()
-            if pref_select.count() > 0:
-                # ensure select is visible/enabled
-                pref_select.evaluate("el => el.removeAttribute('hidden')")
-                pref_select.select_option(str(priority))
-
-            # click save Apply Radio Settings save-radio-settings
-            if self._page.locator("#save-radio-settings").count() > 0:
-                # wait for it to be enabled then click
-                try:
-                    self._page.wait_for_selector("#save-radio-settings:not([disabled])", timeout=5000)
-                except Exception:
-                    pass
-                self._page.locator("#save-radio-settings").click()
-        except PlaywrightTimeoutError as e:
-            raise Exception(f"Timeout occurred while setting channel preference: {e}")
-        except Exception as ERR:
-            zi_logger.log(f"Failed to set channel preference: {ERR}")
-            raise Exception(f"ERROR : {ERR}")
 
     def set_fronthaul_network_state(self, profile, enable: bool):
         """
@@ -478,12 +441,14 @@ class FeatureUi(DatabaseModule):
             
     def ui_get_input_value(self, profile, field):
         zi_logger.print_context()
+        edit_dialog_open = True
         try:
             self._page.locator(f"button[onclick*=\"editProfile('{profile}')\"]").click()
             time.sleep(2)
             value = self._page.input_value(field)
             time.sleep(1)
             self._page.click("button:has-text('Cancel')")
+            edit_dialog_open = False
             time.sleep(1)
             return value
         except PlaywrightTimeoutError as e:
@@ -491,3 +456,11 @@ class FeatureUi(DatabaseModule):
         except Exception as ERR:
             zi_logger.log(f"Failed to get input value")
             raise Exception(f"ERROR : {ERR}")
+        finally:
+            if edit_dialog_open:
+                try:
+                    cancel_button = self._page.locator("button:has-text('Cancel')")
+                    if cancel_button.count() == 1:
+                        cancel_button.click()
+                except Exception as error:
+                    zi_logger.log(f"Failed to close profile edit dialog: {error}")
