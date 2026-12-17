@@ -421,7 +421,7 @@ class FeatureInterfaceCLI(DatabaseModule,
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         query = (
-            "SELECT CAST(SSID AS TEXT), CAST(PassPhrase AS TEXT) "
+            "SELECT hex(SSID), hex(PassPhrase) "
             "FROM NetworkSSIDList "
             "WHERE ID = 'Fronthaul@OneWifiMesh' LIMIT 1;"
         )
@@ -437,10 +437,18 @@ class FeatureInterfaceCLI(DatabaseModule,
         )
         if error:
             raise RuntimeError(f"Command execution failed: {error.strip()}")
-        values = str(output).rstrip("\r\n").split("|", 1)
-        if len(values) != 2 or not all(values):
+        hex_values = str(output).strip().split("|", 1)
+        if len(hex_values) != 2 or not all(hex_values):
             raise RuntimeError(f"Invalid OneWifiMesh credential row: {output}")
-        return values[0].strip(), values[1].strip()
+        try:
+            ssid, passphrase = (
+                bytes.fromhex(value).decode("utf-8")
+                for value in hex_values
+            )
+        except ValueError as error:
+            raise RuntimeError(f"Invalid OneWifiMesh credential encoding: {error}") from error
+        print(f"OneWifiMesh DB output: SSID={ssid}, PassPhrase={passphrase}")
+        return ssid, passphrase
 
     def check_unified_wifi_mesh_database(self, device: str) -> bool:
         """
@@ -582,9 +590,11 @@ class FeatureInterfaceCLI(DatabaseModule,
         interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
         if not interface:
             raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
+        lower_frequency, upper_frequency = band_ranges[band]
         command = (
             f"iw dev {shlex.quote(interface)} info | "
-            f"awk -F'[ ()]+' '/channel/ && {band_filters[band]} {{print $3}}'"
+            f"awk -F'[ ()]+' -v lower={lower_frequency} -v upper={upper_frequency} "
+            "'$1 == \"channel\" && $3 >= lower && $3 <= upper {print $2}'"
         )
         output, error = connection_obj.execute_command(device, command, return_stderr=True)
         if error:
