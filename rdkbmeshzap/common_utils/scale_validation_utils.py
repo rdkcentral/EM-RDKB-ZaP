@@ -27,11 +27,7 @@ from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
     wait_for_configuration_propagation,
     wait_for_controller_configuration_update,
 )
-from rdkbmeshzap.common_utils.link_stability_utils import (
-    POLL_INTERVAL_SEC,
-    TEST_DURATION_SEC,
-    parse_iperf_throughput,
-)
+from rdkbmeshzap.common_utils.link_stability_utils import POLL_INTERVAL_SEC, TEST_DURATION_SEC, parse_iperf_throughput
 
 # Time between scale setup stabilization checks.
 STABILIZATION_POLL_INTERVAL_SEC = 30

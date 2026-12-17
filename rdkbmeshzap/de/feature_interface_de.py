@@ -15,6 +15,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import re
+
 from zaero.bridge.database_module import DatabaseModule
 from zaero.bridge.connection_modules import ConnectionModules
 from zaero.bridge.ui_modules import UiModules
@@ -329,18 +331,33 @@ class FeatureInterfaceDE(DatabaseModule,
 
     def get_device_index(self, device: str, device_mac: str) -> int:
         """
-        Get the device index using the MAC address from DataElements.
+        Get the device index by matching the device ID to the device MAC.
         """
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
-        cutval = "'{print $6}'"
-        cmd = f"rbuscli get Device.WiFi.DataElements. | grep -i -B 2 {device_mac} |grep 'Name' | awk -F. {cutval} | sort -u"
+        cmd = "rbuscli get Device.WiFi.DataElements."
         output, error = connection_obj.execute_command(device, cmd, return_stderr=True)
-        if error or not output.strip():
+        if error:
             raise RuntimeError(f"Failed to get device index for {device}: {output.strip()}")
-        device_index = int(output.strip())
-        return device_index
+        indices = set()
+        current_index = None
+        for line in str(output).splitlines():
+            name_match = re.search(
+                r"\bName\s*:\s*Device\.WiFi\.DataElements\.Network\.Device\.(\d+)\.ID\s*$",
+                line,
+                re.IGNORECASE,
+            )
+            if "Name" in line:
+                current_index = int(name_match.group(1)) if name_match else None
+            elif current_index is not None and line.strip().startswith("Value"):
+                value = line.partition(":")[2].strip()
+                if value.lower() == device_mac.strip().lower():
+                    indices.add(current_index)
+                current_index = None
+        if len(indices) != 1:
+            raise RuntimeError(f"Expected one Network.Device index with ID MAC {device_mac}, found: {sorted(indices)}")
+        return indices.pop()
 
     def get_radio_index(self, device: str, device_mac: str) -> int:
         """

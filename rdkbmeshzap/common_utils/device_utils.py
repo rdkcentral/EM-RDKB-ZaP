@@ -409,16 +409,18 @@ def get_extender_parent_device(initialize, extender, devices, iw_dev_snapshot=No
             return device, bssid
     return None, bssid
 
-def retrieve_and_store_device_index(initialize, device, device_mac):
+def retrieve_and_store_device_index(initialize, device):
     """
-    Syntax: retrieve_and_store_device_index(initialize, device, device_mac)
-    Description: Retrieve the device index for a given device and its MAC address, and store it in the database.
+    Syntax: retrieve_and_store_device_index(initialize, device)
+    Description: Retrieve the device index using the device MAC and store it in the database.
     Parameters: initialize - Testbed interface; 
-                device - Device name; 
-                device_mac - Device MAC address.
+                device - Device name.
     Return Value: The retrieved device index.
-    Example: retrieve_and_store_device_index(initialize, "controller", "00:11:22:33:44:55")
+    Example: retrieve_and_store_device_index(initialize, "controller")
     """
+    device_mac = initialize.get_collocated_agent_mac(device, "cli")
+    if not device_mac:
+        raise RuntimeError(f"Device MAC not found for {device}")
     index = initialize.get_device_index("controller", device_mac, "de")
     initialize.db_obj.write_into_database("controller", f"{device}_device_index",index)
     return index
@@ -500,12 +502,7 @@ def retrieve_and_store_all_indexes(initialize):
     # Retrieve and store device indexes
     for device in devices:
         try:
-            device_mac = initialize.read_from_database(device, "2g_radio_mac")
-            if not device_mac:
-                report_logger.print_error(f"FAIL: 2.4 GHz radio MAC not found for {device}")
-                all_passed = False
-                continue
-            device_index = retrieve_and_store_device_index(initialize, device, device_mac)
+            device_index = retrieve_and_store_device_index(initialize, device)
             if device_index is None:
                 report_logger.print_error(f"FAIL: Device index not found for {device}")
                 all_passed = False
