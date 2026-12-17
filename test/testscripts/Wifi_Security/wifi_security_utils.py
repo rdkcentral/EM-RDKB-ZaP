@@ -19,7 +19,10 @@ import re
 import time
 from rdkbmeshzap.common_utils import device_utils, report_logger
 from rdkbmeshzap.common_utils.client_utils import verify_security_mode
+from rdkbmeshzap.common_utils.recovery_utils import recover_device
 import pytest
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 NMCLI_SCAN_RETRY_LIMIT = 6
 
@@ -31,9 +34,10 @@ def common_setup(initialize):
                  enabled client, and mesh devices.
     Parameters: initialize - Testbed initialization and database interface.
     Yield Value: A tuple containing the controller's current security mode,
-                 supported security modes, selected Wi-Fi client device, and
-                 controller/extender 2.4 GHz and 5 GHz BSSIDs. Restores the
-                 initial controller security mode during teardown if changed.
+                 supported security modes, selected Wi-Fi client device,
+                 controller/extender 2.4 GHz and 5 GHz BSSIDs, and the
+                 controller SSID and password. Restores the initial controller
+                 security mode during teardown if changed.
     Example: common_setup(initialize)
     """
     report_logger.print_info("INFO: getting current security mode")
@@ -58,18 +62,25 @@ def common_setup(initialize):
                 }
         if not device_bssids:
             raise RuntimeError("No BSSIDs found for test bed devices")
-        report_logger.print_success(f"PASS: BSSIDs for test bed devices retrieved successfully")
+        report_logger.print_success("PASS: BSSIDs for test bed devices retrieved successfully")
+        report_logger.print_info("INFO: getting SSID and password from controller")
+        ssid = initialize.get_ssid("controller", "2g_ssid_index", 'de')
+        password = initialize.get_fronthaul_password("controller", "gui")
+        report_logger.print_success(f"PASS: Retrieved SSID: {ssid} and password from controller")
         yield (
             current_security_mode,
             supported_security_modes,
             enabled_clients[0],
             device_bssids,
+            ssid,
+            password,
         )
     finally:
+        report_logger.print_info("INFO: Cleaning up Wi-Fi security test")
         try:
             final_security_mode = initialize.get_security_mode("controller")
         except Exception as error:
-            report_logger.print_error(f"ERROR: Failed to get security mode during cleanup: {error}")
+            report_logger.print_error(f"FAIL: Failed to get security mode during cleanup: {error}")
             raise
         if final_security_mode != current_security_mode:
             report_logger.print_info("INFO: Reverting security mode to initial value")
@@ -77,118 +88,208 @@ def common_setup(initialize):
                 initialize.set_security_mode("controller", current_security_mode)
                 report_logger.print_info(f"INFO: Successfully set security mode to "f"{current_security_mode}")
             except Exception as error:
-                report_logger.print_error(f"ERROR: Failed to revert security mode: {error}")
+                report_logger.print_error(f"FAIL: Failed to revert security mode: {error}")
                 raise
 
-def verify_security_mode_propagation(initialize, device_bssids, expected_security_mode, wifi_client_device,step_index):
+def security_mode_to_string(security_mode):
     """
-    Syntax : verify_security_mode_propagation(initialize, device_bssids, expected_security_mode, wifi_client_device, step_index)
-    Description : Verifies the propagation of the expected security mode for the specified devices and BSSIDs.
+    syntax: security_mode_to_string(security_mode)
+    Description: convert security mode to string
+    parameters: 
+        security_mode: wifi security mode
+    Returns:
+        None    
+    """
+    if security_mode == "--":
+        return "Open"
+    if security_mode == "WPA2":
+        return "WPA2 Personal"
+    if security_mode == "WPA3":
+        return "WPA3 Personal"
+    if security_mode == "WPA2 WPA3":
+        return "WPA3 Transition"
+
+def verify_security_mode_propagation(initialize, bssid, expected_security_mode, wifi_client_device):
+    """
+    Syntax : verify_security_mode_propagation(initialize, bssid, expected_security_mode, wifi_client_device)
+    Description : Verifies the propagation of the expected security mode for the specified BSSID.
     Parameters :
         initialize : Initialization object for interacting with the test bed.
-        device_bssids : Dictionary containing devices and their corresponding BSSIDs.
+        bssid : The BSSID to verify.
         expected_security_mode : The expected security mode to verify.
         wifi_client_device : The Wi-Fi client device used for scanning.
-        step_index : The current step index for logging purposes.
-    Return Value: Dictionary of verified devices and their BSSIDs if successful, None otherwise.
+    Return Value: True if the security mode is verified successfully, False otherwise.
     """
-    sub_step_index = 0
-    verified_devices = {}
-    for device, bssids in device_bssids.items():
-        for radio_type, target_bssid in bssids.items():
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: Verifying security mode propagation for {device} ({radio_type}) - {target_bssid}")
-            for attempt in range(1, NMCLI_SCAN_RETRY_LIMIT):
-                    try:
-                        nmcli_scan_output = initialize.get_nmcli_scan_output(wifi_client_device)
-                    except Exception as error:
-                        if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
-                            report_logger.print_info(f"INFO: exception occurred: {error}.  Retrying({attempt})...")
-                            initialize.set_client_radio_state(wifi_client_device,0)
-                            time.sleep(3)
-                            initialize.set_client_radio_state(wifi_client_device,1)
-                            time.sleep(60)
-                            continue
-                        else:
-                            report_logger.print_error(f"FAIL: Scan attempt {attempt} failed for {target_bssid}. Error: {error}")
-                            break
-                    try:
-                        result, actual_security_mode = verify_security_mode(nmcli_scan_output,target_bssid,expected_security_mode)
-                        if result:
-                            report_logger.print_success(f"PASS: {device} ({radio_type}) security mode verified successfully: {actual_security_mode}")
-                            verified_devices.setdefault(device, {})[radio_type] = target_bssid
-                            break
-                        if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
-                            report_logger.print_info(f"INFO: Security mode verification invalid. Retrying({attempt})... ")
-                            initialize.set_client_radio_state(wifi_client_device,0)
-                            time.sleep(3)
-                            initialize.set_client_radio_state(wifi_client_device,1)
-                            time.sleep(60)
-                            continue
-                        else:
-                            report_logger.print_error(f"FAIL: {device} ({radio_type}) security mode verification failed. Expected: '{expected_security_mode}', Actual: '{actual_security_mode}'")
-                        # Success or verification completed
-                    except Exception as error:
-                        if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
-                            report_logger.print_info(f"INFO: exception occurred: {error}. Retrying({attempt})...")
-                            initialize.set_client_radio_state(wifi_client_device,0)
-                            time.sleep(3)
-                            initialize.set_client_radio_state(wifi_client_device,1)
-                            time.sleep(60)
-                            continue
-                        else:
-                            report_logger.print_error(f"FAIL: Failed to verify security mode for {device} ({radio_type}) [{target_bssid}] after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {error}")
-    if verified_devices:
-        return verified_devices
-    else:
-        return None
-
-def connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_index):
-    """
-    Syntax: connect_client_to_bssid(initialize, wifi_client_device, device_bssids, step_index)
-    Description: Connects a WiFi client to the specified BSSID of a device and verifies the connection.
-    Parameters:
-        initialize : Test initialization object.
-        wifi_client_device : Client device name.
-        device_bssids : Dictionary containing device BSSIDs organized by radio type.
-        step_index : Step index for logging purposes.
-    Return Value: None
-    """
-    sub_step_index = 1
-    report_logger.print_step(f"STEP {step_index}.{sub_step_index}: retrieving ssid and password from controller")
-    try:
-        ssid = initialize.get_ssid("controller", "2g_ssid_index", 'de')
-        password = initialize.get_fronthaul_password("controller","gui")
-        report_logger.print_info(f"INFO: Retrieved SSID: {ssid} and password from controller")
-    except Exception as ERR:
-        report_logger.print_error(f"FAIL: Failed to get SSID or password from controller: {ERR}")
-        return
-    for device, radios in device_bssids.items():
-        for radio_type, bssid in radios.items():
-            sub_step_index += 1
-            report_logger.print_step(f"STEP {step_index}.{sub_step_index}: Connecting {wifi_client_device} to SSID {ssid} of {device} through {radio_type} radio ({bssid})")
+    for attempt in range(1, NMCLI_SCAN_RETRY_LIMIT):
             try:
-                report_logger.print_info(f"INFO: Removing Existing connections for {wifi_client_device}")
-                initialize.remove_all_wifi_connections(wifi_client_device)
-            except Exception as ERR:
-                report_logger.print_error(f"FAIL: Failed to remove all WiFi connections for {wifi_client_device}: {ERR}")
-                continue
-            for attempt in range(1, NMCLI_SCAN_RETRY_LIMIT):
-                try:
-                    initialize.connect_client_to_ssid(wifi_client_device,ssid,password,bssid)
-                    report_logger.print_success(f"PASS: {wifi_client_device} connected to SSID {ssid} of {device} through {radio_type} radio ({bssid})")
-                    break
-                except Exception as ERR:
-                    if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
-                        report_logger.print_info(f"INFO: exception occurred: {ERR}")
-                        report_logger.print_info(f"INFO: Connection attempt {attempt} failed for {wifi_client_device}. Retrying({attempt})...")
-                        time.sleep(10)
-                        try:
-                            initialize.remove_all_wifi_connections(wifi_client_device)
-                        except Exception as ERR:
-                            report_logger.print_error(f"FAIL: Failed to remove all WiFi connections for {wifi_client_device}: {ERR}")
-                            continue
-                    else:
-                        report_logger.print_info(f"INFO: exception occurred: {ERR}")
-                        report_logger.print_error(f"FAIL: Failed to connect {wifi_client_device} to SSID {ssid} of {device} through {radio_type} radio ({bssid}) after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {ERR}")
+                nmcli_scan_output = initialize.get_nmcli_scan_output(wifi_client_device)
+            except Exception as error:
+                if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
+                    report_logger.print_info(f"INFO: exception occurred: {error}.  Retrying({attempt})...")
+                    initialize.set_client_radio_state(wifi_client_device,0)
+                    time.sleep(3)
+                    initialize.set_client_radio_state(wifi_client_device,1)
+                    time.sleep(60)
+                    continue
+                else:
+                    report_logger.print_error(f"FAIL: Scan attempt {attempt} failed for {bssid}. Error: {error}")
+                    return False
+            try:
+                result, actual_security_mode = verify_security_mode(nmcli_scan_output,bssid,expected_security_mode)
+                if result:
+                    report_logger.print_success(f"PASS: security mode verified successfully: {security_mode_to_string(actual_security_mode)}")
+                    return True
+                elif attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
+                    report_logger.print_info(f"INFO: Security mode verification invalid. Retrying({attempt})... ")
+                    initialize.set_client_radio_state(wifi_client_device,0)
+                    time.sleep(3)
+                    initialize.set_client_radio_state(wifi_client_device,1)
+                    time.sleep(60)
+                    continue
+                else:
+                    report_logger.print_error(f"FAIL: security mode verification failed for the bssid {bssid}. Expected: {security_mode_to_string(expected_security_mode)}, Actual: {security_mode_to_string(actual_security_mode)}")
+                    return False
+            except Exception as error:
+                if attempt < NMCLI_SCAN_RETRY_LIMIT - 1:
+                    report_logger.print_info(f"INFO: exception occurred: {error}. Retrying({attempt})...")
+                    initialize.set_client_radio_state(wifi_client_device,0)
+                    time.sleep(3)
+                    initialize.set_client_radio_state(wifi_client_device,1)
+                    time.sleep(60)
+                    continue
+                else:
+                    report_logger.print_error(f"FAIL: Failed to verify security mode for the bssid {bssid} after {NMCLI_SCAN_RETRY_LIMIT - 1} attempts: {error}")
+                    return False
 
+def reboot_and_recover_device(initialize, device, recovery_type):
+    """
+    syntax: reboot_and_recover_device(initialize, device)
+    Description: Reboots the specified  device and waits for it to recover.
+    parameters:
+        initialize: The initialization object used to interact with the device.
+        device: The device to reboot and recover.
+        recovery_type: The type of recovery to perform after reboot.
+    Returns:
+        True if the device successfully rebooted and successfully recovers after reboot, False otherwise.
+    """
+    recovery_result = {}
+    cycle_start = time.monotonic()
+    try:
+        pre_reboot_boot_id = initialize.get_device_boot_id("controller", method="cli")
+        initialize.reboot_device(device,method = "cli")
+        report_logger.print_success(f"PASS: Successfully rebooted the device : {device}")
+    except Exception as e:
+        report_logger.print_error(f"FAIL: Failed to reboot the device : {device}: {e}")
+        return False
+    report_logger.print_info(f"INFO: Waiting for the device {device} to recover")
+    time.sleep(3)
+    try:
+        recover_status = recover_device(initialize, device, cycle_start, recovery_result, recovery_type, pre_reboot_boot_id=pre_reboot_boot_id)
+    except Exception as e:
+        report_logger.print_error(f"FAIL: Failed to recover the device: {e}")
+        return False
+    if isinstance(recover_status, Exception) or not recover_status:
+        report_logger.print_error(f"FAIL: {device} recovery failed.")
+        return False
+    else:
+        report_logger.print_success(f"PASS: {device} successfully rebooted and recovered after reboot.")
+        return True
+
+def perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device):
+    """
+    syntax: perform_security_mode_propagation_checkinitialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+    Description: Performs a security mode propagation check on the devices and radios specified in the mapping.
+    parameters:
+        initialize: The initialization object used to interact with devices.
+        device_and_radio_mapping: A dictionary containing devices and their associated radios and BSSIDs.
+        security_mode_to_verify: the wifi security mode we used to set
+        wifi_client_device: wifi client device, which perform wifi scanning
+    Returns:
+        None
+    """
+    for device, radio_info in device_and_radio_mapping.items():
+        for radio_type, bssid in list(radio_info.items()):
+            report_logger.print_info(f"INFO: Verifying {security_mode_to_string(security_mode_to_verify)} security on {device} ({radio_type}) {bssid}")
+            if not verify_security_mode_propagation(initialize, bssid, security_mode_to_verify, wifi_client_device):
+                device_and_radio_mapping[device].pop(radio_type, None)
+    for device in list(device_and_radio_mapping):
+        if not device_and_radio_mapping[device]:
+            device_and_radio_mapping.pop(device, None)
+
+def perform_device_reboot(initialize, device_and_radio_mapping):
+    """
+    syntax: perform_device_reboot(initialize, device_and_radio_mapping)
+    Description: Reboots all devices specified in the device_and_radio_mapping.
+    parameters:
+        initialize: The initialization object used to interact with devices.
+        device_and_radio_mapping: A dictionary containing devices and their associated radios and BSSIDs.
+    Returns:
+        None
+    """
+    reboot_errors = {}
+    with ThreadPoolExecutor(max_workers=len(device_and_radio_mapping)) as executor:
+        reboot_futures = {
+            executor.submit(initialize.reboot_device, extender, method="cli"): extender
+            for extender in device_and_radio_mapping.keys()
+        }
+        for future in as_completed(reboot_futures):
+            extender = reboot_futures[future]
+            try:
+                future.result()
+            except Exception as error:
+                reboot_errors[extender] = error
+    for extender, _ in list(device_and_radio_mapping.items()):
+        if extender in reboot_errors:
+            device_and_radio_mapping.pop(extender, None)
+            report_logger.print_error(f"FAIL: reboot failed for {extender}")
+
+def perform_device_recovery(initialize, device_and_radio_mapping, pre_reboot_boot_ids, cycle_start, recovery_type="agent"):
+    """
+    syntax: perform_device_recovery(initialize, device_and_radio_mapping, pre_reboot_boot_ids, cycle_start)
+    Description: Recovers all devices specified in the device_and_radio_mapping concurrently.
+    parameters:
+        initialize: The initialization object used to interact with devices.
+        device_and_radio_mapping: A dictionary containing devices and their associated radios and BSSIDs.
+        pre_reboot_boot_ids: A dictionary containing pre-reboot boot IDs for each device.
+        cycle_start: The start time of the reboot cycle.
+        recovery_type: The type of recovery to perform, default is "agent".
+    Returns:
+        None
+    """
+    recovery_times = {}
+    threads = []
+    for extender in device_and_radio_mapping.keys():
+        thread = threading.Thread(
+            # Recover each extender within the configured KPI window.
+            target=recover_device,
+            kwargs={
+                "initialize": initialize,
+                "device": extender,
+                "started_at": cycle_start,
+                "results": recovery_times,
+                "recovery_type": recovery_type,
+                "pre_reboot_boot_id": pre_reboot_boot_ids[extender],
+            },
+            name=f"recover-{extender}",
+        )
+        threads.append(thread)
+        thread.start()
+    for thread in threads:
+        thread.join()
+    # Collect Extenders that recovered and remain reachable.
+    for extender in list(device_and_radio_mapping.keys()):
+        result = recovery_times.get(extender)
+        if isinstance(result, BaseException):
+            device_and_radio_mapping.pop(extender, None)
+            continue
+        if result is False:
+            device_and_radio_mapping.pop(extender, None)
+            continue
+        if result is None:
+            device_and_radio_mapping.pop(extender, None)
+            report_logger.print_error(f"FAIL: {extender}: recovery result is unavailable")
+            continue
+        if not initialize.is_device_alive(extender):
+            device_and_radio_mapping.pop(extender, None)
+            report_logger.print_error(f"FAIL: {extender}: not reachable after reboot")
+            continue

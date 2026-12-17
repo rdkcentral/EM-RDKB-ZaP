@@ -14,33 +14,32 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import pytest
 from rdkbmeshzap.common_utils import report_logger
-from rdkbmeshzap.common_utils.client_utils import *
+from rdkbmeshzap.common_utils.client_utils import remove_and_connect_client
 import time
-from wifi_security_utils import *
+from wifi_security_utils import common_setup, perform_security_mode_propagation_check, security_mode_to_string
 
 def test_wifi_security_wpa2_personal_propagation(initialize, common_setup):
     """
-    Test case for verifying WPA2 Personal security propagation.
+    Test case for verifying wpa2_personal security propagation.
     """
-    step_index = 1
-    security_mode_to_verify = "WPA2"
+    step_index = 0
+    security_mode_to_verify = "WPA2" #symbol indicates wpa2_personal security
     report_logger.print_test(f"Entering test_wifi_security_wpa2_personal_propagation")
     try:
         try:
             (initial_security_mode, supported_sec_modes, wifi_client_device,
-             device_bssids) = common_setup
+             device_and_radio_mapping, ssid, password) = common_setup
         except Exception as error:
-            report_logger.print_error(
-                f"ERROR: Failed to unpack Wi-Fi security test setup: {error}")
+            report_logger.print_error(f"FAIL: Failed to unpack Wi-Fi security test setup: {error}")
             return
         if initial_security_mode == "WPA2 Personal":
             report_logger.print_info("INFO: Security mode is already WPA2 Personal.")
         else:
             if "WPA2 Personal" not in supported_sec_modes:
                 report_logger.print_info("INFO: WPA2 Personal security is not supported, skipping the test")
-                return
+                pytest.skip("invalid security mode")
             else:
                 report_logger.print_info("INFO: WPA2 Personal security is supported")
             step_index += 1
@@ -49,17 +48,34 @@ def test_wifi_security_wpa2_personal_propagation(initialize, common_setup):
                 initialize.set_security_mode("controller", "WPA2 Personal")
                 report_logger.print_success(f"PASS: Successfully set security mode to WPA2 Personal")
             except Exception as e:
-                report_logger.print_error(f"ERROR: Failed to set security mode: {e}")
+                report_logger.print_error(f"FAIL: Failed to set security mode: {e}")
                 return
-        step_index += 1
-        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation for WPA2 Personal security")
-        verified_bssid = verify_security_mode_propagation(initialize, device_bssids, security_mode_to_verify, wifi_client_device, step_index)
-        if not verified_bssid:
-            report_logger.print_error("ERROR: no devices updated with WPA2 Personal security mode.")
-            return
-        else:
+
             step_index += 1
-            report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to WPA2 Personal network")
-            connect_client_to_bssid(initialize, wifi_client_device, verified_bssid, step_index)
+            report_logger.print_step(f"STEP {step_index}: Verifying that the security mode has been set correctly")
+            try:
+                security_mode = initialize.get_security_mode("controller")
+                if security_mode != "WPA2 Personal":
+                    report_logger.print_error(f"FAIL: Security mode verification failed. Expected: 'WPA2 Personal', Actual: '{security_mode}'")
+                    return
+                report_logger.print_success(f"PASS: Security mode verified successfully: {security_mode}")
+            except Exception as e:
+                report_logger.print_error(f"FAIL: Failed to get security mode: {e}")
+                return
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Verifying security mode propagation on each Device")
+        time.sleep(60)
+        perform_security_mode_propagation_check(initialize, device_and_radio_mapping, security_mode_to_verify, wifi_client_device)
+        if not device_and_radio_mapping:
+            report_logger.print_error(f"FAIL: None of the Devices are updated with security mode : {security_mode_to_string(security_mode_to_verify)}")
+            return
+
+        step_index += 1
+        report_logger.print_step(f"STEP {step_index}: Connecting Wi-Fi client to WPA2 Personal network")
+        for device, radio_info in device_and_radio_mapping.items():
+            for _, bssid in radio_info.items():
+                remove_and_connect_client(initialize, wifi_client_device, ssid, password, device, bssid)
+
     finally:
         report_logger.print_test("Exiting test_wifi_security_wpa2_personal_propagation")
