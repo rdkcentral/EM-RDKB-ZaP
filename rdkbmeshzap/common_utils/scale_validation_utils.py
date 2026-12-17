@@ -16,19 +16,10 @@
 # limitations under the License.
 
 import re
-import time
 import uuid
 
 from rdkbmeshzap.common_utils import device_utils, report_logger
-from rdkbmeshzap.common_utils.multi_ap_configuration_utils import (
-    CONFIGURATION_PARAMETERS,
-    get_configuration_parameter,
-    restore_controller_configuration_parameter,
-    set_controller_configuration_parameter,
-    wait_for_configuration_propagation,
-    wait_for_controller_configuration_update,
-)
-from rdkbmeshzap.common_utils.link_stability_utils import POLL_INTERVAL_SEC, TEST_DURATION_SEC, parse_iperf_throughput
+from rdkbmeshzap.common_utils.link_stability_utils import parse_iperf_throughput
 
 # Time between scale setup stabilization checks.
 STABILIZATION_POLL_INTERVAL_SEC = 30
@@ -101,13 +92,7 @@ def get_extender_presence_snapshot(initialize, agents: list, nonfatal_query_erro
     topology_devices = [CONTROLLER_DEVICE, *agents]
     for agent in agents:
         try:
-            stored_interface = initialize.read_from_database(agent, "backhaul_interface")
-            if not stored_interface:
-                error = f"{agent}: backhaul_interface is missing from platform.yaml"
-                configuration_errors.append(error)
-                report_logger.print_error(f"FAIL: {error}")
-                continue
-            if initialize.get_wireless_backhaul_connection_status(agent, stored_interface):
+            if initialize.get_wireless_backhaul_connection_status(agent):
                 connected_agents.add(agent)
                 parent, _ = device_utils.get_extender_parent_device(initialize, agent, topology_devices)
                 parent_by_agent[agent] = parent
@@ -177,10 +162,19 @@ def get_controller_agent_membership(initialize, agents: list, nonfatal_query_err
             if not backhaul_interface:
                 configuration_errors.append(f"{agent}: backhaul_interface is missing from platform.yaml")
                 continue
-            interface_details = initialize.get_iw_interface_details(
-                agent, backhaul_interface)
-            backhaul_mac = str(interface_details.get("addr", "")).lower()
-            if backhaul_mac and backhaul_mac in station_macs:
+            interface_details = initialize.get_iw_interface_details(agent, backhaul_interface)
+            link_macs = interface_details.get("link_macs", [])
+            if isinstance(link_macs, dict):
+                link_macs = link_macs.values()
+            backhaul_macs = {
+                str(mac).lower()
+                for mac in (
+                    [interface_details.get("addr", "")]
+                    + list(link_macs)
+                )
+                if mac
+            }
+            if backhaul_macs.intersection(station_macs):
                 controller_members.add(agent)
         except Exception as error:
             query_errors.append(f"{agent}: Controller membership lookup failed: {error}")
@@ -387,7 +381,7 @@ def get_fronthaul_station_macs_by_device(initialize, devices: list) -> dict:
     associations = {}
     for device in devices:
         try:
-            interface = device_utils.get_fronthaul_interface(initialize, device)
+            interface = initialize.read_from_database(device, "fronthaul_mld_interface")
             station_macs = set(
                 initialize.get_iw_station_details(device, interface, "macs"))
             associations[device] = station_macs

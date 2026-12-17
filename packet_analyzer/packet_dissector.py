@@ -13,8 +13,6 @@
 # limitations under the License.
 
 from pathlib import Path
-import sys
-import pytest
 from scapy.all import rdpcap
 from scapy.all import Ether
 from scapy.plist import PacketList

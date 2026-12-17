@@ -64,14 +64,6 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.get_iw_dev_info(device)
 
-    def get_wireless_interfaces_list(self, device: str, method: str = 'cli') -> list:
-        """
-        Get wireless interfaces for a device.
-        """
-        zi_logger.print_context()
-        iface_obj = self.get_feature_interface_module_object(method)
-        return iface_obj.get_wireless_interfaces_list(device)
-
     def get_iw_dev_interface_info(
         self, device: str, iface: str, method: str = 'cli') -> str:
         """
@@ -244,7 +236,7 @@ class FeatureInterface(FeatureInterfaceModules):
     def get_fronthaul_credentials(self, device: str,
                                   method: str = 'cli') -> tuple:
         """
-        Get the fronthaul SSID and passphrase.
+        Get the fronthaul SSID and passphrase from the device database.
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
@@ -258,6 +250,14 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         iface_obj.set_fronthaul_password(device, password)
+
+    def check_unified_wifi_mesh_database(self, device: str, method: str = 'cli') -> bool:
+        """
+        Confirm all required tables exist in the OneWifiMesh SQLite database.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.check_unified_wifi_mesh_database(device)
 
     def get_fronthaul_bssids(self, device: str,
                              method: str = 'cli') -> list:
@@ -299,25 +299,29 @@ class FeatureInterface(FeatureInterfaceModules):
 
     def get_wireless_backhaul_connection_status(self,
                                  device: str,
-                                 interface: str = 'wifi1.3',
                                  method = 'cli') -> bool:
         """
         To check the backhaul connection status of the device.
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
+        interface = iface_obj.db_obj.read_from_database(device, "backhaul_interface")
+        if not interface:
+            raise ValueError(f"Missing backhaul_interface configuration for {device}")
         iw_dev_link_info = self.get_iw_dev_link_info(device, iface=interface)
         return iface_obj.get_wireless_backhaul_connection_status(iw_dev_link_info)
 
     def get_mld_status(self,
                        device: str,
-                       interface: str = 'mld0',
                        method = 'cli') -> bool:
         """
         To check the MLD status of the device.
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
+        interface = iface_obj.db_obj.read_from_database(device, "fronthaul_mld_interface")
+        if not interface:
+            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
         iw_dev_interfce_info = self.get_iw_dev_interface_info(device, iface=interface)
         return iface_obj.get_mld_status(iw_dev_interfce_info)
 

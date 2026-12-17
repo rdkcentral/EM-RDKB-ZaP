@@ -91,10 +91,12 @@ class FeatureInterfaceDE(DatabaseModule,
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         try:
-            index_val = self.db_obj.read_from_database(device, index)
             if 'mld' in index:
-                ifname = self.db_obj.read_from_database(device, "mld_ifname") + str(index_val)
+                ifname = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+                if not ifname:
+                    raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
             else:
+                index_val = self.db_obj.read_from_database(device, index)
                 ifname = self.db_obj.read_from_database(device, "wifi_ifname") + str(index_val)
         except Exception as err: # pylint: disable=broad-except
             zi_logger.log(f"ERROR: {err}")
