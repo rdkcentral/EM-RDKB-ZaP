@@ -166,9 +166,9 @@ def get_controller_agent_membership(initialize, agents: list, nonfatal_query_err
         return controller_members, query_errors, configuration_errors
     for agent in agents:
         try:
-            backhaul_interface = initialize.read_from_database(agent, "backhaul_interface")
+            backhaul_interface = initialize.read_from_database(agent, "backhaul_sta_interface")
             if not backhaul_interface:
-                configuration_errors.append(f"{agent}: backhaul_interface is missing from platform.yaml")
+                configuration_errors.append(f"{agent}: backhaul_sta_interface is missing from platform.yaml")
                 continue
             interface_details = initialize.get_iw_interface_details(agent, backhaul_interface)
             link_macs = interface_details.get("link_macs", [])

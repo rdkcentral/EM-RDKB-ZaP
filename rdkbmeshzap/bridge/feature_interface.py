@@ -305,9 +305,9 @@ class FeatureInterface(FeatureInterfaceModules):
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
-        interface = iface_obj.db_obj.read_from_database(device, "backhaul_interface")
+        interface = iface_obj.db_obj.read_from_database(device, "backhaul_sta_interface")
         if not interface:
-            raise ValueError(f"Missing backhaul_interface configuration for {device}")
+            raise ValueError(f"Missing backhaul_sta_interface configuration for {device}")
         iw_dev_link_info = self.get_iw_dev_link_info(device, iface=interface)
         return iface_obj.get_wireless_backhaul_connection_status(iw_dev_link_info)
 

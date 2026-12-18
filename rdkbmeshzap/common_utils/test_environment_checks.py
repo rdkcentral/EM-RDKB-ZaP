@@ -175,12 +175,12 @@ def validate_fronthaul_mld_configuration(initialize):
                 radio_interfaces[radio_mac] = radio_interface
             matched_radios = set()
             for link_id in sorted(expected_link_ids):
-                mld_mac = info["link_macs"].get(link_id, "").lower()
-                radio_interface = radio_interfaces.get(mld_mac)
-                if not mld_mac or not radio_interface:
+                link_mac = info["link_macs"].get(link_id, "").lower()
+                radio_interface = radio_interfaces.get(link_mac)
+                if not link_mac or not radio_interface:
                     validation_result = False
                     device_failed = True
-                    report_logger.print_error(f"FAIL: {device}: link ID {link_id} MAC {mld_mac or 'missing'} does not match any radio interface")
+                    report_logger.print_error(f"FAIL: {device}: link ID {link_id} MAC {link_mac or 'missing'} does not match any radio interface")
                     continue
                 if radio_interface in matched_radios:
                     validation_result = False
@@ -256,9 +256,15 @@ def validate_backhaul_mld_and_station_interfaces(initialize):
             if not interface:
                 raise ValueError(f"backhaul_mld_interface is missing for {device}")
             info = initialize.get_iw_interface_details(device, interface)
-            if not info["exists"] or info["type"].lower() not in {"ap", "ap/vlan"} or info["ssid"].strip() != mesh_ssid:
+            if not info["exists"]:
                 validation_result = False
-                report_logger.print_error(f"FAIL: {device}: {interface} is missing, not an AP, or has an incorrect mesh SSID")
+                report_logger.print_error(f"FAIL: {device}: backhaul MLD interface {interface} does not exist")
+            elif info["type"].lower() not in {"ap", "ap/vlan"}:
+                validation_result = False
+                report_logger.print_error(f"FAIL: {device}: backhaul MLD interface {interface} has invalid type {info['type']!r}; expected AP")
+            elif info["ssid"].strip() != mesh_ssid:
+                validation_result = False
+                report_logger.print_error(f"FAIL: {device}: backhaul MLD interface {interface} has SSID {info['ssid']!r}; expected {mesh_ssid!r}")
             else:
                 report_logger.print_success(f"PASS: {device}: Valid backhaul MLD AP {interface}")
         except Exception as error:
@@ -266,13 +272,19 @@ def validate_backhaul_mld_and_station_interfaces(initialize):
             report_logger.print_error(f"FAIL: {device}: backhaul MLD validation failed: {error}")
     for extender in extenders:
         try:
-            interface = initialize.read_from_database(extender, "backhaul_interface")
+            interface = initialize.read_from_database(extender, "backhaul_sta_interface")
             if not interface:
-                raise ValueError(f"backhaul_interface is missing for {extender}")
+                raise ValueError(f"backhaul_sta_interface is missing for {extender}")
             info = initialize.get_iw_interface_details(extender, interface)
-            if not info["exists"] or info["type"].lower() != "managed" or info["four_addr"] != "on":
+            if not info["exists"]:
                 validation_result = False
-                report_logger.print_error(f"FAIL: {extender}: {interface} is missing or has invalid station/4-address configuration")
+                report_logger.print_error(f"FAIL: {extender}: backhaul station interface {interface} does not exist")
+            elif info["type"].lower() != "managed":
+                validation_result = False
+                report_logger.print_error(f"FAIL: {extender}: backhaul station interface {interface} has type {info['type']!r}; expected managed")
+            elif info["four_addr"] != "on":
+                validation_result = False
+                report_logger.print_error(f"FAIL: {extender}: backhaul station interface {interface} has 4-address mode {info['four_addr']!r}; expected on")
             else:
                 report_logger.print_success(f"PASS: {extender}: Valid backhaul station interface {interface}")
         except Exception as error:

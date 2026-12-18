@@ -115,12 +115,12 @@ def collect_backhaul_macs(initialize, extenders: list[str], interface_details: d
     errors = []
     for extender in extenders:
         try:
-            backhaul_iface = initialize.read_from_database(extender, "backhaul_interface")
+            backhaul_iface = initialize.read_from_database(extender, "backhaul_sta_interface")
         except Exception as error:
-            errors.append(f"{extender}: unable to read backhaul_interface: {error}")
+            errors.append(f"{extender}: unable to read backhaul_sta_interface: {error}")
             continue
         if not backhaul_iface:
-            errors.append(f"{extender}: backhaul_interface is not configured")
+            errors.append(f"{extender}: backhaul_sta_interface is not configured")
             continue
         backhaul_details = interface_details.get(extender, {}).get(backhaul_iface, {})
         link_macs = backhaul_details.get("link_macs", [])

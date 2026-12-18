@@ -366,9 +366,9 @@ def get_extender_parent_device(initialize, extender, devices, iw_dev_snapshot=No
     Example: get_extender_parent_device(initialize, "extender1", ["controller", "extender1"])
     """
     try:
-        backhaul_interface = initialize.read_from_database(extender, "backhaul_interface")
+        backhaul_interface = initialize.read_from_database(extender, "backhaul_sta_interface")
     except Exception as error:
-        report_logger.print_error(f"FAIL: {extender}: unable to read backhaul_interface: {error}")
+        report_logger.print_error(f"FAIL: {extender}: unable to read backhaul_sta_interface: {error}")
         return None, None
     if not backhaul_interface:
         return None, None
