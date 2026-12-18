@@ -35,9 +35,9 @@ def test_em_backhaul_rssi_stability(initialize):
         for agent_index, agent in enumerate(agents, start=1):
             try:
                 stored_interface = initialize.read_from_database(
-                    agent, "backhaul_interface")
+                    agent, "backhaul_sta_interface")
                 if not stored_interface:
-                    report_logger.print_error(f"FAIL: {agent}: backhaul_interface is missing from platform.yaml")
+                    report_logger.print_error(f"FAIL: {agent}: backhaul_sta_interface is missing from platform.yaml")
                     continue
                 interfaces = [stored_interface]
             except Exception as err:

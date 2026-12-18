@@ -26,11 +26,16 @@ LOG_TRANSFER_DEADLINE_SECONDS = 600
 DIAGNOSTIC_COMMAND_TIMEOUT = 30
 # Each entry pairs a remote log path with whether to compress it.
 CONTROLLER_LOG_PATHS_WITH_COMPRESSION = (
-    ("/tmp/em_ctrl.log", True),
-    ("/tmp/em_agent.log", True),
-    ("/tmp/em_cli.log", False),
+    ("/rdklogs/logs/em_ctrl.log", True),
+    ("/rdklogs/logs/em_agent.log", True),
+    ("/rdklogs/logs/em_cli.log", False),
+    ("/rdklogs/logs/ieee1905_ctrl_log.txt", True),
+    ("/rdklogs/logs/ieee1905_agent_log.txt", True),
 )
-EXTENDER_LOG_PATHS_WITH_COMPRESSION = (("/tmp/em_agent.log", True),)
+EXTENDER_LOG_PATHS_WITH_COMPRESSION = (
+    ("/rdklogs/logs/em_agent.log", True),
+    ("/rdklogs/logs/ieee1905_agent_log.txt", True),
+)
 # Service names checked for each device.
 CONTROLLER_SERVICES = ("em_ctrl", "ieee1905_em_ctrl", "ieee1905_em_agent", "em_agent", "onewifi")
 EXTENDER_SERVICES = ("em_agent", "ieee1905_em_agent", "onewifi")

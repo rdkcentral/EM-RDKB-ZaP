@@ -67,7 +67,9 @@ def wait_for_mld_link_state(initialize, device: str, expected_link_count: int = 
         expected_link_count - Expected active link count.
     Return Value: True if the count matches before timeout.
     """
-    mld_interface = device_utils.get_fronthaul_interface(initialize, device)
+    mld_interface = initialize.read_from_database(device, "fronthaul_mld_interface")
+    if not mld_interface:
+        raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
     deadline = time.monotonic() + MLD_LINK_STATE_TIMEOUT_SEC
     while True:
         iw_dev_output = initialize.get_iw_dev_info(device)
