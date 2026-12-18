@@ -43,11 +43,11 @@ def validate_device_accessibility(initialize):
 
 def retrieve_and_store_runtime_data(initialize):
     """
-    Syntax: retrieve_and_store_radio_macs(initialize)
+    Syntax: retrieve_and_store_runtime_data(initialize)
     Description:
         Discover and store runtime device parameters for the controller
         and all enabled extenders.
-        This includes the managed backhaul interface and radio MACs.
+        This includes the client-facing radio MACs.
         Match every BSSID returned by get_fronthaul_bssids() against
         the MAC addresses of wifi0, wifi1, and wifi2, then store the
         validated radio MAC addresses in the database.
@@ -71,27 +71,7 @@ def retrieve_and_store_runtime_data(initialize):
         }
         for device in devices:
             report_logger.print_title(f"Update the Runtime database for {device}")
-            report_logger.print_info(f"INFO: [{device}] Retrieving 2G, 5G, and 6G fronthaul BSSIDs")
-            backhaul_interface = initialize.read_from_database(device, "backhaul_mld_interface")
-            if not backhaul_interface:
-                report_logger.print_error(f"FAIL: [{device}] backhaul_mld_interface is missing from platform.yaml")
-                return False
-            backhaul_info = initialize.get_iw_interface_details(device, backhaul_interface)
-            mesh_ssid = str(initialize.read_from_database("controller", "mesh_backhaul_ssid")).strip()
-            if (
-                not backhaul_info["exists"]
-                or backhaul_info["type"].lower() not in {"ap", "ap/vlan"}
-                or backhaul_info["ssid"].strip() != mesh_ssid
-            ):
-                report_logger.print_error(f"FAIL: [{device}] Invalid backhaul MLD interface data; runtime database update failed")
-                return False
-            try:
-                initialize.db_obj.write_into_database(
-                    device, "backhaul_mld_interface", backhaul_interface)
-            except Exception as error:
-                report_logger.print_error(f"FAIL: [{device}] Failed to write backhaul_mld_interface to the runtime database: {error}")
-                return False
-            report_logger.print_info(f"INFO: [{device}] Stored backhaul_mld_interface = {backhaul_interface}")
+            report_logger.print_info(f"INFO: [{device}] Retrieving fronthaul BSSIDs for the 2.4, 5, and 6 GHz radios")
             bssids = initialize.get_fronthaul_bssids(device, "cli")
             if len(bssids) < 3:
                 report_logger.print_error(f"FAIL: Expected 3 fronthaul BSSIDs for {device}, but found {len(bssids)}: {bssids}")
