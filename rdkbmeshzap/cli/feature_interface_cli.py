@@ -593,8 +593,9 @@ class FeatureInterfaceCLI(DatabaseModule,
         lower_frequency, upper_frequency = band_ranges[band]
         command = (
             f"iw dev {shlex.quote(interface)} info | "
-            f"awk -F'[ ()]+' -v lower={lower_frequency} -v upper={upper_frequency} "
-            "'$1 == \"channel\" && $3 >= lower && $3 <= upper {print $2}'"
+            f"awk -v lower={lower_frequency} -v upper={upper_frequency} "
+            "'$1 == \"channel\" { frequency = $3; gsub(/[()]/, \"\", frequency); "
+            "if (frequency >= lower && frequency <= upper) print $2 }'"
         )
         output, error = connection_obj.execute_command(device, command, return_stderr=True)
         if error:
