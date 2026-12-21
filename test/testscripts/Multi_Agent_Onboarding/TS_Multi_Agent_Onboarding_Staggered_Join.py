@@ -15,8 +15,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import random
 from rdkbmeshzap.common_utils import report_logger, device_utils, onboarding_utils
+import time
 
 def test_multi_agent_onboarding_staggered_join(initialize):
     """
@@ -71,6 +71,7 @@ def test_multi_agent_onboarding_staggered_join(initialize):
             extenders= extenders,
             step_index=step_index)
         step_index += 1
+        time.sleep(30)
         onboarding_utils.validate_mesh_ap_configurations(initialize, step_index)
     finally:
         report_logger.print_test("Exiting test_multi_agent_onboarding_staggered_join")

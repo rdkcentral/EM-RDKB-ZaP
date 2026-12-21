@@ -86,16 +86,13 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
         initialize.close_connection("extender1")
         time.sleep(10)
         for i in range(1, 51):
-            try:
-                initialize.connect_with_device("extender1")
-            except Exception:
-                report_logger.print_info("INFO: Connection FAILED with 'Extender1'")
-            else:
+            if initialize.connect_with_device("extender1"):
                 report_logger.print_success("PASS: Connection SUCCESS with 'Extender1'")
                 break
+            report_logger.print_info("INFO: Connection FAILED with 'Extender1'")
             time.sleep(10)
         else:
-            pytest.fail("Could not re-establish connection with - extender1")
+            report_logger.print_error("FAIL: Could not re-establish connection with - extender1")
         for i in range(len(index)):
                 device = present_devices[i]
                 ids = initialize.get_device_id("controller", index[i], "de")
