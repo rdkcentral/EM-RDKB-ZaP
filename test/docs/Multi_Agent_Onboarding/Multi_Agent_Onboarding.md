@@ -58,7 +58,7 @@ Verify that 3 EasyMesh Agents can successfully complete Multi-Agent onboarding  
 
 ---
 
-# Test Case 2: EM_MultiAgentOnboarding_Parallel3Agents
+# Test Case 2: EM_MultiAgentOnboarding_Parallel_Agents
 
 ## Objective
 
@@ -107,11 +107,11 @@ Verify that 3 EasyMesh Agents can successfully complete Multi-AP onboarding to a
 | Step Number | Controller | Agent | Expected Result |
 |-------------|-----------|-------|-----------------|
 | 1 | Get enabled extenders | N/A | Returns List of extenders enabled for initial topology device count |
-| 2 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | All Agents held in factory-reset/unconfigured state. | Returns 1 (Controller only). |
+| 2 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Returns the number of ap (controller + enabled extenders) in network. |
 | 3 | N/A| Power off all enabled extenders using PDU| All extenders should be inactive state |
 | 4 | N/A |Turn on all the Extenders. | Agent 1-3 completes onboarding |
 | 5 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` . | N/A | `DeviceNumberOfEntries` = 4 (Controller + 3 Agents) |
-| 6 | Validate mesh ap configurations | N/A | Returns whether all services and configurations are enabled. |
+| 6 | Validate mesh ap configurations like  `mld0 vap configuration`,`mesh and ioT vap configurations`.`mld links to private vaps`,`mesh backhaul interfaces`,`extender parent connections` and `mesh service status` | N/A | Returns whether all services and configurations are enabled. |
 
 ---
 
@@ -328,7 +328,7 @@ Verify that the Controller onboards 3 Agents (sequential or parallel) without cr
 | Step Number | Controller | Agent | Expected Result |
 |-------------|-----------|-------|-----------------|
 | 1 | Record baseline process PID and uptime of the Controller/Multi-AP service. | N/A | Baseline PID/uptime logged. |
-| 2 | Onboard all 3 Agents (sequential or parallel, per test design). | Agents 1–3 onboard as described in Test Case 1/2. | All 3 Agents complete onboarding successfully. |
+| 2 | Onboard all 3 Agents . | Agents 1–3 onboard as described in Test Case 1/2. | All 3 Agents complete onboarding successfully. |
 | 3 | Re-check the Controller/Multi-AP service PID and uptime after onboarding completes. | N/A | PID unchanged and uptime continuously increasing — confirms no crash/restart occurred. |
 | 4 | Confirm Controller remains responsive to data-model queries throughout and after onboarding by running `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Query responds normally each time, with no timeout, and returns 4 at the end. |
 | 5 | Validate mesh ap configurations | N/A | Returns whether all services and configurations are enabled. |
@@ -416,7 +416,7 @@ Verify that onboarding additional Agents does not disturb an already-onboarded A
 
 ## Pre-Requisites
 
-1. Controller + Agent 1 are already onboarded to the Controller (same procedure as EM_MultiAgentOnboarding_Sequential5Agents).
+1. Controller + Agents are already onboarded to the Controller.
 2. Agents 2 and 3 are factory-reset (unconfigured / no prior credentials).
 3. Device.WiFi.DataElements.Network.Device.{i}.WPS.Enable = true on each Agent (WPS-based onboarding enabled).
 4. Controller and Agents share the same 1905.1 AL MAC-reachable backhaul medium (Ethernet/Wi-Fi).
@@ -449,7 +449,7 @@ Verify that onboarding additional Agents does not disturb an already-onboarded A
 | 4 | N/A | Onboard Agent 2 | Agent 2 completes onboarding  DeviceNumberOfEntries = 3. |
 | 5 | N/A| Repeat Step 5 for Agent 3. Power on Agent 3. | Agent 3 completes onboarding; DeviceNumberOfEntries = 4. |
 | 6 | N/A | Validate mesh ap configurations for Agent 2 and Agent 3  | Returns whether all services and configurations are enabled. |
-| 7 |Re-query the Step 2 STA objects on Agent 1 and retrieve MAC of client. | N/A | Same STA MAC still present; STANumberOfEntries unchanged; LastConnectTime is larger than the baseline by roughly the elapsed test time (it was not reset, so the Client did not re-associate). |
+| 7 |Re-query the Step 2 STA objects on Agent 1 and retrieve MAC of client. | N/A | Same STA MAC still present so the Client did not re-associate. |
 | 8 | N/A |  Stop iperf Server in Agent `kill -9` | Analyze zero packet loss |
 ---
 
@@ -507,7 +507,7 @@ Verify that when the Fronthaul SSID is changed on the Controller while a new Age
 | 1 | N/A | Power off any one enabled extenders | Agent should be inactive |
 | 2 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | DeviceNumberOfEntries =3 |
 | 3 | Query `rbuscli get Device.WiFi.DataElements.Network.SSID.{i}.SSID`, then `...Band` and `...HaulType` for the fronthaul entry| N/A |Retrieve SSID ,band and HaulType |
-| 4 | query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.SSID` for Agents 1 and 2. Record baseline. | N/A | Network SSID and the SSID on Agents 1–2 BSS instances show the same (old) value |
+ | 4 | Query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.BSS.{k}.SSID` and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.BSS.{k}.BSSID` for the relevant fronthaul BSS instances on Agents 1–2. Record both values, keyed by Agent AL MAC, radio, and BSS. | N/A | Agents 1–2 show the same old SSID as the Network SSID; their BSSIDs are recorded for comparison in Step 7. |
 | 5 | N/A | Power on Agent which is inactive  | Agent power on starts |
 | 4 | Immediately trigger SSID change using GUI  with the new SSID, new PassPhrase | Agent  continues its onboarding. | SSID is changed. |
 | 5 | Query `DeviceNumberOfEntries` | Agent  completes onboarding ; Active Agents  apply the changed SSID. | Agent completes onboarding; DeviceNumberOfEntries = 4 (no duplicate). |
@@ -539,7 +539,7 @@ Verify that after onboarding, all 3 Agents report the same Multi-AP reporting/po
 
 ## Pre-Requisites
 
-1. Controller + Agents 1–3 are already onboarded to the Controller (same procedure as EM_MultiAgentOnboarding_Sequential5Agents).
+1. Controller + Agents 1–3 are already onboarded to the Controller.
 2. Device.WiFi.DataElements.Network.Device.{i}.WPS.Enable = true on each Agent (WPS-based onboarding enabled).
 3. The AL MAC address of each Agent is recorded beforehand (device label/local console) so that Device.{i}.ID values can be matched to a specific Agent. The Device.{i} index is NOT assumed to follow onboarding order.
 4. Controller and Agents share the same 1905.1 AL MAC-reachable backhaul medium (Ethernet/Wi-Fi).
@@ -561,8 +561,8 @@ Verify that after onboarding, all 3 Agents report the same Multi-AP reporting/po
 
 | Step Number | Controller | Agent | Expected Result |
 |-------------|------------|-------|-----------------|
-| 1 | Get the list of enabled extenders and select one random extender | N/A | One Agent selected for factory reset | 
-| 1 | N/A | For Agents 1, 2 and 3 (matched by ID) query `APMetricsReportingInterval`,  `ReportUnsuccessfulAssociations`, `MaxUnsuccessfulAssociationReportingRate` and `CoordinatedCACAllowed` from json file. |  All four parameters return a value for every Agent. |
+| 1 | Get the list of enabled extenders and select one random extender | N/A | One random enabled extender selected for power off | 
+| 1 | N/A | For Agents 1, 2 and 3 (matched by ID) query `APMetricsReportingInterval`,  `ReportUnsuccessfulAssociations`, `MaxUnsuccessfulAssociationReportingRate` and `CoordinatedCACAllowed` from /usr/ccsp/EasyMesh/ctrl.json and /usr/ccsp/EasyMesh/agent.json file. |  All four parameters return a value for every Agent. |
 | 2 | Compare the values of the three Agents. | N/A | The three Agents report identical values for all six parameters (see Open Items for the case where the Controller does not push a policy). |
 | 3 | Query the same four parameters on the Controller's own Device instance. | N/A | Values recorded for reference; where the Controller configured a policy, the Agents' values equal it. |
 | 5 |N/A| Factory-reset selected Agent . | Selected Agent completes onboarding  |
