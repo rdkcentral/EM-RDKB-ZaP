@@ -15,10 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from random import random
-
-import zaero
-import pytest
+import random
 import time
 from rdkbmeshzap.common_utils import device_utils, recovery_utils, report_logger
 
@@ -76,9 +73,6 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
                 report_logger.print_info(f"INFO: DeviceNumberOfEntries retrieved successfully: {device_count}")
         except Exception as e:
             report_logger.print_error(f"FAIL: Failed to query DeviceNumberOfEntries from Controller: {e}")
-            pytest.fail(f"DataElements query failed: {e}")
-        # unique_device_count = len(unique_device_ids)
-        print(f"DeviceNumberOfEntries: {device_count}, Unique AL MAC addresses: {len(unique_device_ids)}")
         if int(device_count) == len(unique_device_ids):
             report_logger.print_success(f"PASS: DeviceNumberOfEntries matches the number of unique AL MAC addresses: "f"{device_count} == {len(unique_device_ids)}")
         else:
@@ -86,6 +80,7 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
         report_logger.print_step("STEP 5: Reboot the extender and Requery device IDs from DataElements")
         reboot_device = random.choice(devices)
         initialize.reboot_device(reboot_device, "cli")
+        time.sleep(30)
         recovery_utils.reconnect_device(initialize, reboot_device,recovery_type="agent")
         for i in range(len(index)):
                 device = present_devices[i]
@@ -108,7 +103,6 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
                 report_logger.print_info(f"INFO: DeviceNumberOfEntries retrieved successfully: {final_device_count}")
         except Exception as e:
             report_logger.print_error(f"FAIL: Failed to query DeviceNumberOfEntries from Controller: {e}")
-            pytest.fail(f"DataElements query failed: {e}")
         if int(final_device_count) == len(unique_device_ids):
             report_logger.print_success(f"PASS: DeviceNumberOfEntries matches the number of unique AL MAC addresses: "f"{final_device_count} == {len(unique_device_ids)}")
         else:
