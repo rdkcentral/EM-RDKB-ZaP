@@ -15,10 +15,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import zaero
-import pytest
+import random
 import time
-from rdkbmeshzap.common_utils import device_utils, report_logger
+from rdkbmeshzap.common_utils import device_utils, recovery_utils, report_logger
 
 def test_multi_agent_onboarding_no_duplicate_entries(initialize):
     """
@@ -74,28 +73,18 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
                 report_logger.print_info(f"INFO: DeviceNumberOfEntries retrieved successfully: {device_count}")
         except Exception as e:
             report_logger.print_error(f"FAIL: Failed to query DeviceNumberOfEntries from Controller: {e}")
-            pytest.fail(f"DataElements query failed: {e}")
-        # unique_device_count = len(unique_device_ids)
-        print(f"DeviceNumberOfEntries: {device_count}, Unique AL MAC addresses: {len(unique_device_ids)}")
         if int(device_count) == len(unique_device_ids):
             report_logger.print_success(f"PASS: DeviceNumberOfEntries matches the number of unique AL MAC addresses: "f"{device_count} == {len(unique_device_ids)}")
         else:
             report_logger.print_error(f"FAIL: DeviceNumberOfEntries does not match the number of unique AL MAC addresses: "f"{device_count} != {len(unique_device_ids)}")
         report_logger.print_step("STEP 5: Reboot the extender and Requery device IDs from DataElements")
-        initialize.reboot_device("extender1", "cli")
-        initialize.close_connection("extender1")
-        time.sleep(10)
-        for i in range(1, 51):
-            try:
-                initialize.connect_with_device("extender1")
-            except Exception:
-                report_logger.print_info("INFO: Connection FAILED with 'Extender1'")
-            else:
-                report_logger.print_success("PASS: Connection SUCCESS with 'Extender1'")
-                break
-            time.sleep(10)
-        else:
-            pytest.fail("Could not re-establish connection with - extender1")
+        reboot_device = random.choice(devices)
+        boot_id = initialize.get_device_boot_id(reboot_device,"cli")
+        reboot_started_at = time.monotonic()
+        initialize.reboot_device(reboot_device, "cli")
+        time.sleep(30)
+        recovery_times={}
+        recovery_utils.recover_device(initialize, reboot_device,started_at=reboot_started_at,results=recovery_times,recovery_type="agent",pre_reboot_boot_id=boot_id)
         for i in range(len(index)):
                 device = present_devices[i]
                 ids = initialize.get_device_id("controller", index[i], "de")
@@ -117,7 +106,6 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
                 report_logger.print_info(f"INFO: DeviceNumberOfEntries retrieved successfully: {final_device_count}")
         except Exception as e:
             report_logger.print_error(f"FAIL: Failed to query DeviceNumberOfEntries from Controller: {e}")
-            pytest.fail(f"DataElements query failed: {e}")
         if int(final_device_count) == len(unique_device_ids):
             report_logger.print_success(f"PASS: DeviceNumberOfEntries matches the number of unique AL MAC addresses: "f"{final_device_count} == {len(unique_device_ids)}")
         else:

@@ -35,7 +35,7 @@ def perform_onboarding_and_verify(initialize,onboarding_type="sequential", exten
     Example: perform_onboarding_and_verify(initialize, "EM_MultiAgentOnboarding_ControllerStability4Agents", onboarding_type="sequential", extenders=["extender1", "extender2", "extender3"], step_index=1)
     """
     if step_index is not None:
-        step_index = 1
+        step_index += 1
     report_logger.print_step(f"Step {step_index}: Get initial topology device count for controller")
     initial_device_count = initialize.get_device_number_of_entries("controller", "de")
     if onboarding_type == "sequential":
