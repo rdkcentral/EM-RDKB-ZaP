@@ -81,7 +81,8 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
         reboot_device = random.choice(devices)
         initialize.reboot_device(reboot_device, "cli")
         time.sleep(30)
-        recovery_utils.reconnect_device(initialize, reboot_device,recovery_type="agent")
+        recovery_times={}
+        recovery_utils.recover_device(initialize, reboot_device,started_at=time.monotonic(),results=recovery_times,recovery_type="agent")
         for i in range(len(index)):
                 device = present_devices[i]
                 ids = initialize.get_device_id("controller", index[i], "de")
