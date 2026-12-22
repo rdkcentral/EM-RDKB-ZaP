@@ -15,10 +15,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from random import random
+
 import zaero
 import pytest
 import time
-from rdkbmeshzap.common_utils import device_utils, report_logger
+from rdkbmeshzap.common_utils import device_utils, recovery_utils, report_logger
 
 def test_multi_agent_onboarding_no_duplicate_entries(initialize):
     """
@@ -82,17 +84,9 @@ def test_multi_agent_onboarding_no_duplicate_entries(initialize):
         else:
             report_logger.print_error(f"FAIL: DeviceNumberOfEntries does not match the number of unique AL MAC addresses: "f"{device_count} != {len(unique_device_ids)}")
         report_logger.print_step("STEP 5: Reboot the extender and Requery device IDs from DataElements")
-        initialize.reboot_device("extender1", "cli")
-        initialize.close_connection("extender1")
-        time.sleep(10)
-        for i in range(1, 51):
-            if initialize.connect_with_device("extender1"):
-                report_logger.print_success("PASS: Connection SUCCESS with 'Extender1'")
-                break
-            report_logger.print_info("INFO: Connection FAILED with 'Extender1'")
-            time.sleep(10)
-        else:
-            report_logger.print_error("FAIL: Could not re-establish connection with - extender1")
+        reboot_device = random.choice(devices)
+        initialize.reboot_device(reboot_device, "cli")
+        recovery_utils.reconnect_device(initialize, reboot_device,recovery_type="agent")
         for i in range(len(index)):
                 device = present_devices[i]
                 ids = initialize.get_device_id("controller", index[i], "de")
