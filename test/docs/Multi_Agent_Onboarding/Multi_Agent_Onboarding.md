@@ -447,7 +447,7 @@ Verify that onboarding additional Agents does not disturb an already-onboarded A
 | 2 | Retrive Client MAC `rbuscli get Device.DHCPv4.Server.Pool.{index}.Client.{sta_index}.Chaddr`| check it is connected to Agent 1 using `iw dev mld0 station dump` | Client should be connected to Agent 1 |
 | 3 | N/A | start `iperf server` in agent | Traffic initiated in Client through `iperf` |
 | 4 | N/A | Onboard Agent 2 | Agent 2 completes onboarding  DeviceNumberOfEntries = 3. |
-| 5 | N/A| Repeat Step 5 for Agent 3. Power on Agent 3. | Agent 3 completes onboarding; DeviceNumberOfEntries = 4. |
+| 5 | N/A| Repeat Step 4 for Agent 3. Power on Agent 3. | Agent 3 completes onboarding; DeviceNumberOfEntries = 4. |
 | 6 | N/A | Validate mesh ap configurations for Agent 2 and Agent 3  | Returns whether all services and configurations are enabled. |
 | 7 |Re-query the Step 2 STA objects on Agent 1 and retrieve MAC of client. | N/A | Same STA MAC still present so the Client did not re-associate. |
 | 8 | N/A |  Stop iperf Server in Agent `kill -9` | Analyze zero packet loss |
@@ -477,14 +477,12 @@ Verify that when the Fronthaul SSID is changed on the Controller while a new Age
 
 ## Pre-Requisites
 
-1. Controller + Agents 1–2 are already onboarded to the Controller (same procedure as EM_MultiAgentOnboarding_Sequential5Agents).
-2. Agent 3 is factory-reset (unconfigured / no prior credentials).
+1. Controller + Agents are already onboarded to the Controller.
+2. Agent 3 is powdered off.
 3. Device.WiFi.DataElements.Network.Device.{i}.WPS.Enable = true on each Agent (WPS-based onboarding enabled).
-4. Controller and Agents share the same 1905.1 AL MAC-reachable backhaul medium (Ethernet/Wi-Fi).
-5. The AL MAC address of each Agent is recorded beforehand (device label/local console) so that Device.{i}.ID values can be matched to a specific Agent. The Device.{i} index is NOT assumed to follow onboarding order.
-6. tcpdump available locally on the Controller for CMDU verification.
-7. A fronthaul SSID instance Network.SSID.{i} (HaulType = Fronthaul) exists on the Controller; its index and Band are known.
-8. A new SSID name and PassPhrase for the change are agreed beforehand.
+4. The AL MAC address of each Agent is recorded beforehand (device label/local console) so that Device.{i}.ID values can be matched to a specific Agent. The Device.{i} index is NOT assumed to follow onboarding order.
+5. A fronthaul SSID instance Network.SSID.{i} (HaulType = Fronthaul) exists on the Controller; its index and Band are known.
+6. A new SSID name  for the change are agreed beforehand.
 
 
 ## Test Configuration
