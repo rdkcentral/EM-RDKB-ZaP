@@ -509,63 +509,67 @@ Verify that when the Fronthaul SSID is changed on the Controller while a new Age
 | 3 | Query `rbuscli get Device.WiFi.DataElements.Network.SSID.{i}.SSID`, then `...Band` and `...HaulType` for the fronthaul entry| N/A |Retrieve SSID ,band and HaulType |
  | 4 | Query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.BSS.{k}.SSID` and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.BSS.{k}.BSSID` for the relevant fronthaul BSS instances on Agents 1–2. Record both values, keyed by Agent AL MAC, radio, and BSS. | N/A | Agents 1–2 show the same old SSID as the Network SSID; their BSSIDs are recorded for comparison in Step 7. |
 | 5 | N/A | Power on Agent which is inactive  | Agent power on starts |
-| 4 | Immediately trigger SSID change using GUI  with the new SSID, new PassPhrase | Agent  continues its onboarding. | SSID is changed. |
-| 5 | Query `DeviceNumberOfEntries` | Agent  completes onboarding ; Active Agents  apply the changed SSID. | Agent completes onboarding; DeviceNumberOfEntries = 4 (no duplicate). |
-| 6 | Poll `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.SSID` for Agents 1, 2 and 3 every 5 seconds until all values stop changing or the timeout expires; query `rbuscli get Device.WiFi.DataElements.Network.SSID.{i}.SSID`. | N/A | Network SSID, and the SSID of the corresponding BSS on Agents 1, 2 and 3, all show the NEW value; no Agent remains on the old SSID. |
-| 7 | Query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BSSID` for Agents 1–3 and compare with baseline (Agents 1–2). | N/A | BSSIDs for Agents 1–2 are unchanged (only the SSID changed). |
-| 8 | N/A | Connect the Client to newly onboarded Agent fronthaul BSS using the new SSID and PassPhrase | Client associates; its MAC appears in newly onboarded Agent STA table. |
+| 6 | Immediately trigger SSID change using GUI  with the new SSID| Agent  continues its onboarding. | SSID is changed. |
+| 7 | Query `DeviceNumberOfEntries` | Agent  completes onboarding ; Active Agents  apply the changed SSID. | Agent completes onboarding; DeviceNumberOfEntries = 4 (no duplicate). |
+| 8 | query `rbuscli get Device.WiFi.DataElements.Network.SSID.{i}.SSID`. | N/A | Network SSID, and the SSID of the corresponding BSS on Agents 1, 2 and 3, all show the NEW value; no Agent remains on the old SSID. |
+| 9 | Query`rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.SSID` for Agents 1, 2 and 3 and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BSSID` for Agents 1–3 and compare with baseline (Agents 1–2). | N/A | BSSIDs for Agents 1–2 are unchanged (only the SSID changed). |
+| 10 | N/A | Connect the Client to newly onboarded Agent fronthaul BSS using the new SSID and PassPhrase | Client associates; its MAC appears in newly onboarded Agent STA table. |
 
 ---
 
-# Test Case 10: EM_MultiAgentOnboarding_PolicyConfigurationParity_3Agents
+# Test Case 10: EM_MultiAgentOnboarding_ChannelChangeDuringAgentReboot
 
 ## Objective
 
-Verify that after onboarding, all 3 Agents report the same Multi-AP reporting/policy settings, and that an Agent that is factory-reset and re-onboarded returns to the same values as its peers.
-
+Verify that when the Controller's operating channel is changed while a randomly selected enabled Agent is rebooting and rejoining the EasyMesh network, all Agents successfully converge on the updated channel configuration.
 
 ## Test Type
 
-*Positive*
-
+Positive
 
 ## Test Environment
 
 | Component | Description |
-|-----------|-------------|
+|---|---|
 | Controller | EasyMesh Controller |
 | Agent 1–3 | EasyMesh Agents, already onboarded |
-
+| Backhaul | Ethernet/Wi-Fi |
+| Radio interface | `mld0` (MLO configuration) |
 
 ## Pre-Requisites
 
-1. Controller + Agents 1–3 are already onboarded to the Controller.
-2. Device.WiFi.DataElements.Network.Device.{i}.WPS.Enable = true on each Agent (WPS-based onboarding enabled).
-3. The AL MAC address of each Agent is recorded beforehand (device label/local console) so that Device.{i}.ID values can be matched to a specific Agent. The Device.{i} index is NOT assumed to follow onboarding order.
-4. Controller and Agents share the same 1905.1 AL MAC-reachable backhaul medium (Ethernet/Wi-Fi).
-5. tcpdump available locally on the Controller for CMDU verification.
-6. A factory-reset method for the Agent is available (device-side action).
-
+1. Controller and three Agents are already onboarded.
+2. All Agents are operational and connected to the Controller.
+3. `get_enabled_extenders()` function is available to retrieve enabled extenders.
+4. Reboot functionality is available through `initialize.reboot_device()`.
+5. Controller channel change can be triggered through GUI or supported configuration API.
+6. The target channel is supported by the Controller and all Agents.
+7. `iw` utility is available on the Controller and Agents.
+8. The relevant MLD interface and link IDs are identified.
 
 ## Test Configuration
 
 | Parameter | Value |
-|-----------|-------|
+|---|---|
 | Number of Agents | 3 |
-| Query objects (policy) | Device.WiFi.DataElements.Network.Device.{i}.APMetricsReportingInterval, .AssociatedSTAReportingInterval, .ReportUnsuccessfulAssociations, .MaxUnsuccessfulAssociationReportingRate, .ReportIndependentScans, .CoordinatedCACAllowed |
-| Query object (count) | Device.WiFi.DataElements.Network.DeviceNumberOfEntries |
-| Query object (per-device ID) | Device.WiFi.DataElements.Network.Device.{i}.ID |
-
+| Extender selection | Random enabled extender |
+| Reboot method | CLI |
+| Interface | `mld0` |
+| Channel verification | `iw dev mld0 info` |
+| Original channel | Current operating channel |
+| Target channel | Preselected supported channel |
 
 ## Test Procedure and Expected Results
 
 | Step Number | Controller | Agent | Expected Result |
-|-------------|------------|-------|-----------------|
-| 1 | Get the list of enabled extenders and select one random extender | N/A | One random enabled extender selected for power off | 
-| 1 | N/A | For Agents 1, 2 and 3 (matched by ID) query `APMetricsReportingInterval`,  `ReportUnsuccessfulAssociations`, `MaxUnsuccessfulAssociationReportingRate` and `CoordinatedCACAllowed` from /usr/ccsp/EasyMesh/ctrl.json and /usr/ccsp/EasyMesh/agent.json file. |  All four parameters return a value for every Agent. |
-| 2 | Compare the values of the three Agents. | N/A | The three Agents report identical values for all six parameters (see Open Items for the case where the Controller does not push a policy). |
-| 3 | Query the same four parameters on the Controller's own Device instance. | N/A | Values recorded for reference; where the Controller configured a policy, the Agents' values equal it. |
-| 5 |N/A| Factory-reset selected Agent . | Selected Agent completes onboarding  |
-| 6 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.ID` for all instances; then repeat Step 1 for Agent 2. | N/A | DeviceNumberOfEntries = 4; Agent 2 appears once; its four policy values equal those of Agents 1 and 3 and equal its values from before the reset. |
+|---|---|---|---|
+| 1 | Retrieve the list of enabled extenders using `get_enabled_extenders()` and randomly select one extender. | N/A | One enabled extender is randomly selected for reboot. |
+| 2 | Execute `iw dev mld0 info` and record the channel, frequency, width and link ID for each MLD link. | Execute `iw dev mld0 info` on all enabled Agents and record the corresponding values. | Initial channel and frequency information is recorded for all devices. |
+| 3 | Initiate reboot of the randomly selected extender using `initialize.reboot_device(reboot_device, "cli")`. | Selected Agent starts rebooting. | Selected Agent enters the reboot process. |
+| 4 | While the selected Agent is rebooting/rejoining, trigger the operating channel change on the Controller using GUI or supported configuration API. | Selected Agent continues its reboot/rejoin process. | Controller successfully applies the new operating channel. |
+| 5 | Verify the Controller's operating channel using `iw dev mld0 info`. | N/A | Controller reports the new channel and corresponding frequency for the selected link. |
+| 6 | Wait for the selected Agent to become operational and reconnect to the Controller. | Selected Agent completes reboot and rejoins the network. | Selected Agent successfully reconnects. |
+| 7 | Execute `iw dev mld0 info` on all three Agents and retrieve the channel and frequency for the selected link ID. | All Agents report their current MLD link information. | All Agents report the expected new operating channel and frequency. |
+| 8 | Verify the final connectivity status of all three Agents. | All Agents maintain their Controller connection. | All three Agents are connected and operating with the expected channel configuration. |
 
 ---
