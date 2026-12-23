@@ -58,7 +58,7 @@ Verify that 3 EasyMesh Agents can successfully complete Multi-Agent onboarding  
 
 ---
 
-# Test Case 2: EM_MultiAgentOnboarding_Parallel4Agents
+# Test Case 2: EM_MultiAgentOnboarding_Parallel_Agents
 
 ## Objective
 
@@ -99,7 +99,6 @@ Verify that 3 EasyMesh Agents can successfully complete Multi-AP onboarding to a
 | Onboarding method | AP-Autoconfiguration Search/Response + WSC M1/M2 |
 | Query object (count) | `Device.WiFi.DataElements.Network.DeviceNumberOfEntries` |
 | Query object (per-device ID) | `Device.WiFi.DataElements.Network.Device.{i}.ID` |
-| Query object (contact freshness) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.LastContactTime` |
 
 ---
 
@@ -107,15 +106,12 @@ Verify that 3 EasyMesh Agents can successfully complete Multi-AP onboarding to a
 
 | Step Number | Controller | Agent | Expected Result |
 |-------------|-----------|-------|-----------------|
-| 1 | Start packet capture (tcpdump) on Controller/backhaul link. | N/A | Capture is running and ready to record concurrent CMDU traffic. |
-| 2 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | All 3 Agents held in factory-reset state. | Returns 1 (Controller only). |
-| 3 | Monitor for multiple concurrent AP-Autoconfiguration Search CMDUs. | Power on all 3 Agents simultaneously (or within the same short window). | Controller receives Search CMDUs from all 3 Agents. |
-| 4 | Respond to each Agent's AP-Autoconfiguration Search with an AP-Autoconfiguration Response, and process each Agent's WSC M1 with a corresponding WSC M2. | Each Agent sends WSC M1, receives WSC M2, applies configuration independently. | Controller processes all 4 exchanges without dropping, misrouting, or cross-assigning CMDUs between Agents. |
-| 5 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Returns 4 (Controller + 3 Agents), matching Test Case 1's end state. |
-| 6 | Query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.ID` for all entries. | N/A | All 3 Agent AL MAC addresses present, each mapped to the correct physical Agent; no CMDU collisions or misattributed entries. |
-| 7 | Query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.LastContactTime` for each Agent entry. | N/A | All 3 timestamps fall within the same short onboarding window, confirming near-simultaneous contact with no Agent left un-contacted. |
-| 8 | Stop packet capture. | N/A | Capture file saved, covering the complete parallel onboarding window. |
-| 9 | Analyze the stopped packet capture for retransmissions/timeouts caused by concurrency. | N/A | No onboarding failures; any retries (if present) still result in successful completion for all 3 Agents. |
+| 1 | Get enabled extenders | N/A | Returns List of extenders enabled for initial topology device count |
+| 2 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Returns the number of ap (controller + enabled extenders) in network. |
+| 3 | N/A| Power off all enabled extenders using PDU| All extenders should be inactive state |
+| 4 | N/A |Turn on all the Extenders. | Agent 1-3 completes onboarding |
+| 5 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` . | N/A | `DeviceNumberOfEntries` = 4 (Controller + 3 Agents) |
+| 6 | Validate mesh ap configurations like  `mld0 vap configuration`,`mesh and ioT vap configurations`.`mld links to private vaps`,`mesh backhaul interfaces`,`extender parent connections` and `mesh service status` | N/A | Returns whether all services and configurations are enabled. |
 
 ---
 
@@ -226,68 +222,7 @@ Verify that no duplicate Agent entries are created in the Controller's topology 
 
 ---
 
-# Test Case 5: EM_MultiAgentOnboarding_TopologyRefreshAccuracy
-
-## Objective
-
-Verify that the Controller's topology update/refresh mechanism (triggered by Topology Notification/Topology Query-Response CMDUs) correctly reflects the current number of onboarded Agents and their links after onboarding completes.
-
----
-
-## Test Type
-
-**Positive**
-
----
-
-## Test Environment
-
-| Component | Description |
-|-----------|-------------|
-| Controller | EasyMesh Controller |
-| Agent 1–3 | EasyMesh Agents |
-
----
-
-## Pre-Requisites
-
-1. All 3 Agents have completed onboarding to the Controller.
-2. Packet capture tool available to observe Topology Notification / Topology Query / Topology Response CMDUs.
-
----
-
-## Test Configuration
-
-| Parameter | Value |
-|-----------|-------|
-| Expected Device entries after refresh | 4 (1 Controller + 3 Agents) |
-| Refresh trigger | Topology Notification CMDU (sent by an Agent) or periodic Topology Query/Response |
-| Query object (count) | `Device.WiFi.DataElements.Network.DeviceNumberOfEntries` |
-| Query object (contact freshness) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.LastContactTime` |
-| Query object (link type) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.LinkType` |
-| Query object (near-end/far-end link MAC) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.MACAddress`, `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.BackhaulMACAddress` |
-| Query object (upstream device reference) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.BackhaulDeviceID`, `Device.WiFi.DataElements.Network.Device.{i}.BackhaulALID` |
-| Query object (backhaul media/rate) | `Device.WiFi.DataElements.Network.Device.{i}.BackhaulMediaType`, `Device.WiFi.DataElements.Network.Device.{i}.BackhaulPHYRate` |
-
----
-
-## Test Procedure and Expected Results
-
-| Step Number | Controller | Agent | Expected Result |
-|-------------|-----------|-------|-----------------|
-| 1 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries` and record `MultiAPDevice.Backhaul.*` / `BackhaulALID` / `BackhaulMediaType` / `BackhaulPHYRate` for all Agents as baseline. | N/A | Baseline recorded: 4 devices, 3 backhaul links populated (directly to Controller or via another Agent). |
-| 2 | Start packet capture on Controller/backhaul. | N/A | Capture is running and ready to record the topology refresh exchange. |
-| 3 | Send a Topology Query to each Agent (or wait for an Agent-initiated Topology Notification). | Each Agent responds with a Topology Response CMDU containing its current neighbor/link information. | Controller receives and processes all 3 Topology Response CMDUs. |
-| 4 | Stop packet capture. | N/A | Capture file saved, covering the topology refresh exchange. |
-| 5 | Re-query `DeviceNumberOfEntries` and per-device `MultiAPDevice.Backhaul.LinkType` / `BackhaulMACAddress` / `MACAddress` after processing responses. | N/A | Device count remains 4; link entries match the physical backhaul connections (Agent-to-Controller or Agent-to-Agent, as applicable). |
-| 6 | Query `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.Backhaul.BackhaulDeviceID` and `Device.WiFi.DataElements.Network.Device.{i}.BackhaulALID` for any Agent connected via a backhaul hop through another Agent (multi-hop topology). | N/A | Fields show the correct upstream Agent's ID/ALID, not the Controller's, for multi-hop Agents. |
-| 7 | Query `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.LastContactTime` for all 4 entries. | N/A | All timestamps updated to reflect the refresh cycle just performed — no stale (pre-refresh) timestamps remaining. |
-| 8 | Analyze the stopped packet capture for the Topology Query/Response (or Topology Notification) exchange, matching each Topology Response CMDU's neighbor/link data to the corresponding `MultiAPDevice.Backhaul.*` fields queried in Steps 5–6. | N/A | The link/relationship data read from the data model matches the link/relationship data actually carried in the captured CMDUs, for all 3 Agents. |
-
-
----
-
-# Test Case 6: EM_MultiAgentOnboarding_StaggeredJoin
+# Test Case 5: EM_MultiAgentOnboarding_StaggeredJoin
 
 ## Objective
 
@@ -345,7 +280,7 @@ Verify that when 2 Agents are already onboarded and a 3rd Agent joins mid-sequen
 
 ---
 
-# Test Case 7: EM_MultiAgentOnboarding_ControllerStability4Agents
+# Test Case 6: EM_MultiAgentOnboarding_ControllerStability3Agents
 
 ## Objective
 
@@ -393,17 +328,14 @@ Verify that the Controller onboards 3 Agents (sequential or parallel) without cr
 | Step Number | Controller | Agent | Expected Result |
 |-------------|-----------|-------|-----------------|
 | 1 | Record baseline process PID and uptime of the Controller/Multi-AP service. | N/A | Baseline PID/uptime logged. |
-| 2 | Start packet capture on Controller/backhaul. | N/A | Capture is running and ready to record the full onboarding window. |
-| 3 | Onboard all 3 Agents (sequential or parallel, per test design). | Agents 1–3 onboard as described in Test Case 1/2. | All 3 Agents complete onboarding successfully. |
-| 4 | Stop packet capture. | N/A | Capture file saved, covering the full onboarding window. |
-| 5 | Re-check the Controller/Multi-AP service PID and uptime after onboarding completes. | N/A | PID unchanged and uptime continuously increasing — confirms no crash/restart occurred. |
-| 6 | Review system logs for crash indicators (segfault, core dump, watchdog restart, process respawn). | N/A | No crash, core dump, or watchdog-triggered restart logged during the onboarding window. |
-| 7 | Confirm Controller remains responsive to data-model queries throughout and after onboarding by running `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Query responds normally each time, with no timeout, and returns 4 at the end. |
-| 8 | Analyze the stopped packet capture covering the full onboarding window for malformed, truncated, or unexpected CMDUs that could correlate with a crash trigger, even if no crash occurred. | N/A | No malformed or anomalous CMDUs observed; capture available as a reference artifact if a crash/restart is later reported. |
+| 2 | Onboard all 3 Agents . | Agents 1–3 onboard as described in Test Case 1/2. | All 3 Agents complete onboarding successfully. |
+| 3 | Re-check the Controller/Multi-AP service PID and uptime after onboarding completes. | N/A | PID unchanged and uptime continuously increasing — confirms no crash/restart occurred. |
+| 4 | Confirm Controller remains responsive to data-model queries throughout and after onboarding by running `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Query responds normally each time, with no timeout, and returns 4 at the end. |
+| 5 | Validate mesh ap configurations | N/A | Returns whether all services and configurations are enabled. |
 
 ---
 
-# Test Case 8: EM_MultiAgentOnboarding_ScalabilityOnboardingTime
+# Test Case 7: EM_MultiAgentOnboarding_ScalabilityOnboardingTime
 
 ## Objective
 
@@ -460,123 +392,182 @@ Verify that onboarding time and onboarding success rate remain consistent as the
 
 ---
 
-# Test Case 9: EM_MultiAgentOnboarding_TopologyConsistencyAcrossDevices
+# Test Case 8: EM_MultiAgentOnboarding_OnboardingUnderClientTraffic
 
 ## Objective
 
-Verify that the topology data model is consistent across the Controller and each of the 3 onboarded Agents — i.e., every device's local view of the Multi-AP network topology matches the Controller's authoritative topology.
+Verify that onboarding additional Agents does not disturb an already-onboarded Agent that is carrying live client traffic: the client stays associated (no re-association) and traffic is not interrupted.
 
 
 ## Test Type
 
-**Positive**
+*Positive*
 
----
 
 ## Test Environment
 
 | Component | Description |
 |-----------|-------------|
 | Controller | EasyMesh Controller |
-| Agent 1–3 | EasyMesh Agents (already onboarded) |
+| Agent 1 | EasyMesh Agent, already onboarded, serving the client |
+| Agent 2–3 | EasyMesh Agents, factory-reset, onboarded during the test |
+| Client | Wi-Fi client associated to a fronthaul BSS of an Agent |
 
----
 
 ## Pre-Requisites
 
-1. All 3 Agents onboarded and topology stable on the Controller.
-2. rbuscli available on the Controller and on each Agent.
-3. Packet capture tool available to be started around the triggered topology refresh (Topology Query/Response CMDUs), to verify Controller/Agent consistency against the actual protocol exchange.
+1. Controller + Agents are already onboarded to the Controller.
+2. Agents 2 and 3 are factory-reset (unconfigured / no prior credentials).
+3. Device.WiFi.DataElements.Network.Device.{i}.WPS.Enable = true on each Agent (WPS-based onboarding enabled).
+4. Controller and Agents share the same 1905.1 AL MAC-reachable backhaul medium (Ethernet/Wi-Fi).
+5. The AL MAC address of each Agent is recorded beforehand (device label/local console) so that Device.{i}.ID values can be matched to a specific Agent. The Device.{i} index is NOT assumed to follow onboarding order.
+6. tcpdump available locally on the Controller for CMDU verification.
+7. Client is associated to an Agent 1 fronthaul BSS and a continuous traffic stream (e.g., iperf UDP or ICMP at 100 ms interval) runs between the Client and a server on the Controller side, with 0 packet loss before the test starts.
 
----
 
 ## Test Configuration
 
 | Parameter | Value |
 |-----------|-------|
-| Query object (Controller, count/IDs) | `Device.WiFi.DataElements.Network.DeviceNumberOfEntries`, `Device.WiFi.DataElements.Network.Device.{i}.ID` |
-| Query object (Controller, identity) | `Device.WiFi.DataElements.Network.ControllerID` |
-| Query object (each Agent, local view) | Equivalent local `Device.WiFi.DataElements.Network.Device.{i}.ID` instance on that Agent |
-| Query object (capability confirmation) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPCapabilities`, `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.EasyMeshAgentOperationMode` |
-| Consistency check | Device count and device list must match between Controller and each Agent's local data model |
+| Number of Agents | 3 (1 existing + 2 new) |
+| Onboarding order | Agent 2 → Agent 3 |
+| Onboarding method | AP-Autoconfiguration Search/Response + WSC M1/M2 |
+| Query object (count) | Device.WiFi.DataElements.Network.DeviceNumberOfEntries |
+| Query object (STA count) | Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.STANumberOfEntries |
+| Query object (STA MAC) | Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.STA.{i}.MACAddress |
+| Query object (STA association age) | Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.STA.{i}.LastConnectTime |
+| Traffic stream | Continuous UDP/ICMP, packet sequence logged on Client and server |
 
----
 
 ## Test Procedure and Expected Results
 
 | Step Number | Controller | Agent | Expected Result |
-|-------------|-----------|-------|-----------------|
-| 1 | Query `DeviceNumberOfEntries`, the full `Device.{i}.ID` list, and `ControllerID` on the Controller. | N/A | Controller reports 4 devices (Controller + 3 Agents), each with a distinct AL MAC address; `ControllerID` matches the Controller's own `Device.{i}.ID` entry. |
-| 2 | N/A | On Agent 1, query the local `Device.WiFi.DataElements.Network.Device.{i}.ID` data model for its known topology (Controller + peer Agents, as visible to that Agent). | Agent 1's local view lists the same set of devices as the Controller (or the subset it is expected to be aware of, per implementation). |
-| 3 | N/A | Repeat Step 2 on Agent 2 and Agent 3. | Each Agent's local topology view matches the Controller's authoritative topology for the devices it is expected to track. |
-| 4 | Compare the AL MAC address values reported by the Controller against the AL MAC address values reported locally by each Agent. | N/A | AL MAC addresses match exactly between the Controller and each Agent — no mismatched or stale MAC values. |
-| 5 | Query `Device.{i}.MultiAPDevice.EasyMeshAgentOperationMode` for each Agent entry on the Controller. | Each Agent confirms its own operating mode locally. | Reported as `Running` for all 3 Agents, consistent on both sides. |
-| 6 | Start packet capture on Controller/backhaul. | N/A | Capture is running and ready to record the topology refresh exchange. |
-| 7 | Trigger a topology refresh (Topology Query/Response) and re-verify consistency across all 5 devices. | Each Agent responds to the Topology Query. | Consistency is maintained after refresh; no drift between Controller and any Agent's local data model. |
-| 8 | Stop packet capture. | N/A | Capture file saved, covering the topology refresh exchange. |
-| 9 | Analyze the stopped packet capture from the Step 6–8 refresh, confirming each Agent both sent and received a Topology Response/Query CMDU. | N/A | All 3 Agents show a complete request/response exchange in the capture, corroborating the consistency result read from the data model. |
-
+|-------------|------------|-------|-----------------|
+| 1 | Query `rbuscli getv Device.DHCPv4.Server.Pool.1.ClientNumberOfEntries` and Lastcontact time on Agent 1's serving BSS. Record baseline. Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | DeviceNumberOfEntries = 2; baseline LastConnectTime recorded. |
+| 2 | Retrive Client MAC `rbuscli get Device.DHCPv4.Server.Pool.{index}.Client.{sta_index}.Chaddr`| check it is connected to Agent 1 using `iw dev mld0 station dump` | Client should be connected to Agent 1 |
+| 3 | N/A | start `iperf server` in agent | Traffic initiated in Client through `iperf` |
+| 4 | N/A | Onboard Agent 2 | Agent 2 completes onboarding  DeviceNumberOfEntries = 3. |
+| 5 | N/A| Repeat Step 4 for Agent 3. Power on Agent 3. | Agent 3 completes onboarding; DeviceNumberOfEntries = 4. |
+| 6 | N/A | Validate mesh ap configurations for Agent 2 and Agent 3  | Returns whether all services and configurations are enabled. |
+| 7 |Re-query the Step 2 STA objects on Agent 1 and retrieve MAC of client. | N/A | Same STA MAC still present so the Client did not re-associate. |
+| 8 | N/A |  Stop iperf Server in Agent `kill -9` | Analyze zero packet loss |
 ---
 
-# Test Case 10: EM_MultiAgentOnboarding_ReOnboardingNoDuplicate
+# Test Case 9: EM_MultiAgentOnboarding_SSIDChangeDuringOnboarding
 
 ## Objective
 
-Verify that when an already-onboarded Agent is factory-reset and re-joins the Multi-AP network, the Controller replaces/updates the existing topology entry for that Agent rather than creating a duplicate entry.
+Verify that when the Fronthaul SSID is changed on the Controller while a new Agent is mid-onboarding, the Agent and all existing Agents converge on the new SSID, with no Agent left on the old configuration.
 
----
 
 ## Test Type
 
-**Negative**
+*Positive*
 
----
 
 ## Test Environment
 
 | Component | Description |
 |-----------|-------------|
 | Controller | EasyMesh Controller |
-| Agent 1–3 | EasyMesh Agents (all onboarded); Agent 4 is factory-reset and re-onboarded |
+| Agent 1–2 | EasyMesh Agents, already onboarded |
+| Agent 3 | EasyMesh Agent onboarded while the SSID change is issued |
+| Client | Wi-Fi client associated to a fronthaul BSS of an Agent |
 
----
 
 ## Pre-Requisites
 
-1. All 3 Agents onboarded and topology stable (`DeviceNumberOfEntries` = 4).
-2. Agent 4's original AL MAC address (`Device.{i}.ID`) recorded before factory reset.
-3. Packet capture (tcpdump) tool available on Controller/backhaul, to be started before Agent 3's disconnect and stopped after re-onboarding completes.
+1. Controller + Agents are already onboarded to the Controller.
+2. Agent 3 is powdered off.
+3. Device.WiFi.DataElements.Network.Device.{i}.WPS.Enable = true on each Agent (WPS-based onboarding enabled).
+4. The AL MAC address of each Agent is recorded beforehand (device label/local console) so that Device.{i}.ID values can be matched to a specific Agent. The Device.{i} index is NOT assumed to follow onboarding order.
+5. A fronthaul SSID instance Network.SSID.{i} (HaulType = Fronthaul) exists on the Controller; its index and Band are known.
+6. A new SSID name  for the change are agreed beforehand.
 
----
 
 ## Test Configuration
 
 | Parameter | Value |
 |-----------|-------|
-| Agent under test | Agent 3 |
-| Action | Factory reset Agent 3, then allow it to rejoin the Controller |
-| Expected post-condition | `DeviceNumberOfEntries` remains 4; only 1 entry exists for Agent 3's AL MAC address |
-| Query object (count) | `Device.WiFi.DataElements.Network.DeviceNumberOfEntries` |
-| Query object (per-device ID) | `Device.WiFi.DataElements.Network.Device.{i}.ID` |
-| Query object (freshness after re-onboard) | `Device.WiFi.DataElements.Network.Device.{i}.MultiAPDevice.LastContactTime` |
-| Query object (onboarding record) | `Device.WiFi.DataElements.Network.Device.{i}.IEEE1905Security.{i}.OnboardingProtocol` |
+| Number of Agents | 3 (2 existing + 1 new) |
+| Onboarding method | AP-Autoconfiguration Search/Response + WSC M1/M2 |
+| Query object (network SSID table) | Device.WiFi.DataElements.Network.SSID.{i}.SSID / .Band / .HaulType |
+| Query object (SSID table size) | Device.WiFi.DataElements.Network.SSIDNumberOfEntries |
+| Command | Device.WiFi.DataElements.Network.SetSSID() — Input: SSID, PassPhrase, AddRemoveChange = Change, Band |
+| Query object (fronthaul BSS) | Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.SSID / .BSSID |
+| Query object (BSS change age) | Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.LastChange |
 
----
 
 ## Test Procedure and Expected Results
 
 | Step Number | Controller | Agent | Expected Result |
-|-------------|-----------|-------|-----------------|
-| 1 | Query `DeviceNumberOfEntries` and record Agent 4's current `Device.{i}.ID` (AL MAC address). | Agents 1–3 onboarded and active. | Returns 4; Agent 3's AL MAC address recorded as baseline. |
-| 2 | Start packet capture on Controller/backhaul. | N/A | Capture is running and ready to record Agent 3's disconnect and re-onboarding. |
-| 3 | N/A | Factory-reset Agent 3. | Agent 3 clears its configuration and disconnects from the Controller. |
-| 4 | Query `DeviceNumberOfEntries` immediately after Agent 3 disconnects/times out. | N/A | Controller either retains a stale entry for Agent 4 pending timeout, or removes it, per implementation-defined behavior — document actual behavior observed. |
-| 5 | Monitor for AP-Autoconfiguration Search CMDU from Agent 3 rejoining. | Agent 3 powers back on (factory-reset state) and initiates onboarding. | Controller processes Agent 3's rejoin as a new onboarding attempt using the same AL MAC address as before. |
-| 6 | Respond to Agent 3's WSC M1 with WSC M2 and complete onboarding. | Agent 3 completes onboarding, applies new configuration. | Onboarding completes successfully; 1905 Ack exchanged. |
-| 7 | Stop packet capture. | N/A | Capture file saved, covering Agent 3's full disconnect-through-re-onboarding window. |
-| 8 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | Returns 4 (Controller + 3 Agents) — not 5. |
-| 8 | Query all `Device.WiFi.DataElements.Network.Device.{i}.ID` entries and check for duplicate AL MAC addresses matching Agent 3's known address. | N/A | Exactly one entry exists with Agent 3's AL MAC address; no duplicate/stale second entry present. |
-| 10 | Query `Device.{i}.MultiAPDevice.LastContactTime` and `Device.{i}.IEEE1905Security.{i}.OnboardingProtocol` for Agent 3's re-onboarded entry. | N/A | `LastContactTime` is refreshed to the re-onboarding time (not the original onboarding time), and the onboarding record is repopulated — confirming the Controller updated the existing entry rather than leaving stale data untouched. |
-| 9 | Analyze the stopped packet capture spanning Agent 3's factory reset through re-onboarding, confirming exactly one AP-Autoconfiguration Search/Response and one WSC M1/M2 exchange for Agent 3's AL MAC address. | N/A | Only a single, complete re-onboarding CMDU sequence is observed for Agent 3's AL MAC address — no duplicate or overlapping onboarding attempts that could explain a duplicate topology entry. |
+|-------------|------------|-------|-----------------|
+| 1 | N/A | Power off any one enabled extenders | Agent should be inactive |
+| 2 | Query `rbuscli get Device.WiFi.DataElements.Network.DeviceNumberOfEntries`. | N/A | DeviceNumberOfEntries =3 |
+| 3 | Query `rbuscli get Device.WiFi.DataElements.Network.SSID.{i}.SSID`, then `...Band` and `...HaulType` for the fronthaul entry| N/A |Retrieve SSID ,band and HaulType |
+ | 4 | Query `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.BSS.{k}.SSID` and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{j}.BSS.{k}.BSSID` for the relevant fronthaul BSS instances on Agents 1–2. Record both values, keyed by Agent AL MAC, radio, and BSS. | N/A | Agents 1–2 show the same old SSID as the Network SSID; their BSSIDs are recorded for comparison in Step 7. |
+| 5 | N/A | Power on Agent which is inactive  | Agent power on starts |
+| 6 | Immediately trigger SSID change using GUI  with the new SSID| Agent  continues its onboarding. | SSID is changed. |
+| 7 | Query `DeviceNumberOfEntries` | Agent  completes onboarding ; Active Agents  apply the changed SSID. | Agent completes onboarding; DeviceNumberOfEntries = 4 (no duplicate). |
+| 8 | query `rbuscli get Device.WiFi.DataElements.Network.SSID.{i}.SSID`. | N/A | Network SSID, and the SSID of the corresponding BSS on Agents 1, 2 and 3, all show the NEW value; no Agent remains on the old SSID. |
+| 9 | Query`rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.SSID` for Agents 1, 2 and 3 and `rbuscli get Device.WiFi.DataElements.Network.Device.{i}.Radio.{i}.BSS.{i}.BSSID` for Agents 1–3 and compare with baseline (Agents 1–2). | N/A | BSSIDs for Agents 1–2 are unchanged (only the SSID changed). |
+| 10 | N/A | Connect the Client to newly onboarded Agent fronthaul BSS using the new SSID and PassPhrase | Client associates; its MAC appears in newly onboarded Agent STA table. |
+
+---
+
+# Test Case 10: EM_MultiAgentOnboarding_ChannelChangeDuringAgentReboot
+
+## Objective
+
+Verify that when the Controller's operating channel is changed while a randomly selected enabled Agent is rebooting and rejoining the EasyMesh network, all Agents successfully converge on the updated channel configuration.
+
+## Test Type
+
+Positive
+
+## Test Environment
+
+| Component | Description |
+|---|---|
+| Controller | EasyMesh Controller |
+| Agent 1–3 | EasyMesh Agents, already onboarded |
+| Backhaul | Ethernet/Wi-Fi |
+| Radio interface | `mld0` (MLO configuration) |
+
+## Pre-Requisites
+
+1. Controller and three Agents are already onboarded.
+2. All Agents are operational and connected to the Controller.
+3. `get_enabled_extenders()` function is available to retrieve enabled extenders.
+4. Reboot functionality is available through `initialize.reboot_device()`.
+5. Controller channel change can be triggered through GUI or supported configuration API.
+6. The target channel is supported by the Controller and all Agents.
+7. `iw` utility is available on the Controller and Agents.
+8. The relevant MLD interface and link IDs are identified.
+
+## Test Configuration
+
+| Parameter | Value |
+|---|---|
+| Number of Agents | 3 |
+| Extender selection | Random enabled extender |
+| Reboot method | CLI |
+| Interface | `mld0` |
+| Channel verification | `iw dev mld0 info` |
+| Original channel | Current operating channel |
+| Target channel | Preselected supported channel |
+
+## Test Procedure and Expected Results
+
+| Step Number | Controller | Agent | Expected Result |
+|---|---|---|---|
+| 1 | Retrieve the list of enabled extenders using `get_enabled_extenders()` and randomly select one extender. | N/A | One enabled extender is randomly selected for reboot. |
+| 2 | Execute `iw dev mld0 info` and record the channel, frequency, width and link ID for each MLD link. | Execute `iw dev mld0 info` on all enabled Agents and record the corresponding values. | Initial channel and frequency information is recorded for all devices. |
+| 3 | Initiate reboot of the randomly selected extender using `initialize.reboot_device(reboot_device, "cli")`. | Selected Agent starts rebooting. | Selected Agent enters the reboot process. |
+| 4 | While the selected Agent is rebooting/rejoining, trigger the operating channel change on the Controller using GUI or supported configuration API. | Selected Agent continues its reboot/rejoin process. | Controller successfully applies the new operating channel. |
+| 5 | Verify the Controller's operating channel using `iw dev mld0 info`. | N/A | Controller reports the new channel and corresponding frequency for the selected link. |
+| 6 | Wait for the selected Agent to become operational and reconnect to the Controller. | Selected Agent completes reboot and rejoins the network. | Selected Agent successfully reconnects. |
+| 7 | Execute `iw dev mld0 info` on all three Agents and retrieve the channel and frequency for the selected link ID. | All Agents report their current MLD link information. | All Agents report the expected new operating channel and frequency. |
+| 8 | Verify the final connectivity status of all three Agents. | All Agents maintain their Controller connection. | All three Agents are connected and operating with the expected channel configuration. |
 
 ---
