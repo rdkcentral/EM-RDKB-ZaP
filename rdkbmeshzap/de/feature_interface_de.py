@@ -15,6 +15,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import re
+
 from zaero.bridge.database_module import DatabaseModule
 from zaero.bridge.connection_modules import ConnectionModules
 from zaero.bridge.ui_modules import UiModules
@@ -91,10 +93,12 @@ class FeatureInterfaceDE(DatabaseModule,
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         try:
-            index_val = self.db_obj.read_from_database(device, index)
             if 'mld' in index:
-                ifname = self.db_obj.read_from_database(device, "mld_ifname") + str(index_val)
+                ifname = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+                if not ifname:
+                    raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
             else:
+                index_val = self.db_obj.read_from_database(device, index)
                 ifname = self.db_obj.read_from_database(device, "wifi_ifname") + str(index_val)
         except Exception as err: # pylint: disable=broad-except
             zi_logger.log(f"ERROR: {err}")
@@ -351,9 +355,9 @@ class FeatureInterfaceDE(DatabaseModule,
         cmd = f"rbuscli get Device.WiFi.DataElements. | grep -i -B 2 {device_mac} | sed -n '1p' | cut -d. -f8"
         output, error = connection_obj.execute_command(device, cmd, return_stderr=True)
         if error or not output.strip():
-            raise RuntimeError(f"Failed to get device index for {device}: {output.strip()}")
-        device_index = int(output.strip())
-        return device_index
+            raise RuntimeError(f"Failed to get radio index for {device}: {output.strip()}")
+        radio_index = int(output.strip())
+        return radio_index
 
     def get_bss_index(self, device: str, device_mac: str) -> int:
         """

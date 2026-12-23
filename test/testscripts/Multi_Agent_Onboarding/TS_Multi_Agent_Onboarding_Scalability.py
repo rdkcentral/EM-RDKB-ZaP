@@ -97,7 +97,8 @@ def test_multi_agent_onboarding_scalability(initialize):
                 time.sleep(TOPOLOGY_POLL_INTERVAL)
             if initial_count != 1:
                 report_logger.print_error(f"Controller topology did not return to the clean baseline. Expected DeviceNumberOfEntries=1, got {initial_count}")
-            report_logger.print_success("PASS: Controller-only topology baseline verified")
+            else:
+                report_logger.print_success(f"PASS: Controller-only topology baseline verified")
             # Start a separate capture for this scale point.
             report_logger.print_title(f" Start IEEE 1905 capture for {scale}-Agent scale")
             step_index += 1

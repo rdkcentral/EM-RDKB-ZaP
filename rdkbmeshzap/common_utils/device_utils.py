@@ -366,9 +366,9 @@ def get_extender_parent_device(initialize, extender, devices, iw_dev_snapshot=No
     Example: get_extender_parent_device(initialize, "extender1", ["controller", "extender1"])
     """
     try:
-        backhaul_interface = initialize.read_from_database(extender, "backhaul_interface")
+        backhaul_interface = initialize.read_from_database(extender, "backhaul_sta_interface")
     except Exception as error:
-        report_logger.print_error(f"FAIL: {extender}: unable to read backhaul_interface: {error}")
+        report_logger.print_error(f"FAIL: {extender}: unable to read backhaul_sta_interface: {error}")
         return None, None
     if not backhaul_interface:
         return None, None
@@ -392,40 +392,35 @@ def get_extender_parent_device(initialize, extender, devices, iw_dev_snapshot=No
         except Exception as error:
             report_logger.print_info(f"INFO: {device}: unable to read wireless interfaces: {error}")
             continue
-        if any(
-            details["addr"] == bssid
+        parent_backhaul_interface = initialize.read_from_database(device, "backhaul_mld_interface")
+        details = interface_details.get(parent_backhaul_interface)
+        link_macs = details.get("link_macs", []) if details else []
+        if isinstance(link_macs, dict):
+            link_macs = link_macs.values()
+        if (
+            details
+            and (
+                details["addr"] == bssid
+                or bssid in link_macs
+            )
             and details["ssid"] == mesh_backhaul_ssid
-            and details["type"].lower() == "ap"
-            for details in interface_details.values()
+            and details["type"].lower() in {"ap", "ap/vlan"}
         ):
             return device, bssid
     return None, bssid
 
-def get_fronthaul_interface(initialize, device: str) -> str:
+def retrieve_and_store_device_index(initialize, device):
     """
-    Syntax : get_fronthaul_interface(initialize, device)
-    Description : Builds the configured MLD fronthaul interface name.
-    Parameters :
-        initialize - Testbed initialization and database interface.
-        device - Name of the target mesh device.
-    Return Value: The configured fronthaul interface name.
-    """
-    mld_ifname = initialize.read_from_database(device, "mld_ifname")
-    mld_iface_index = initialize.read_from_database(device, "mld_iface_index")
-    if not mld_ifname or mld_iface_index is None:
-        raise ValueError(f"Missing MLD interface configuration for {device}")
-    return f"{mld_ifname}{mld_iface_index}"
-
-def retrieve_and_store_device_index(initialize, device, device_mac):
-    """
-    Syntax: retrieve_and_store_device_index(initialize, device, device_mac)
-    Description: Retrieve the device index for a given device and its MAC address, and store it in the database.
+    Syntax: retrieve_and_store_device_index(initialize, device)
+    Description: Retrieve the device index using the device MAC and store it in the database.
     Parameters: initialize - Testbed interface; 
-                device - Device name; 
-                device_mac - Device MAC address.
+                device - Device name.
     Return Value: The retrieved device index.
-    Example: retrieve_and_store_device_index(initialize, "controller", "00:11:22:33:44:55")
+    Example: retrieve_and_store_device_index(initialize, "controller")
     """
+    device_mac = initialize.get_collocated_agent_mac(device, "cli")
+    if not device_mac:
+        raise RuntimeError(f"Device MAC not found for {device}")
     index = initialize.get_device_index("controller", device_mac, "de")
     initialize.db_obj.write_into_database("controller", f"{device}_device_index",index)
     return index
@@ -448,12 +443,16 @@ def parse_iw_dev_output(output: str) -> dict[str, dict[str, str]]:
                 current_interface = None
                 continue
             current_interface = fields[1]
-            interfaces[current_interface] = {"addr": "", "ssid": "", "type": ""}
+            interfaces[current_interface] = {"addr": "", "ssid": "", "type": "", "link_macs": []}
         elif current_interface and " " in line:
             key, value = line.split(maxsplit=1)
             if key in {"addr", "ssid", "type"}:
                 interfaces[current_interface][key] = (
                     value.strip().lower() if key == "addr" else value.strip()
+                )
+            elif line.startswith("- link ID ") and " link addr " in line:
+                interfaces[current_interface]["link_macs"].append(
+                    line.rsplit(" link addr ", 1)[1].strip().lower()
                 )
     return interfaces
 
@@ -503,12 +502,7 @@ def retrieve_and_store_all_indexes(initialize):
     # Retrieve and store device indexes
     for device in devices:
         try:
-            device_mac = initialize.read_from_database(device, "2g_radio_mac")
-            if not device_mac:
-                report_logger.print_error(f"FAIL: 2.4 GHz radio MAC not found for {device}")
-                all_passed = False
-                continue
-            device_index = retrieve_and_store_device_index(initialize, device, device_mac)
+            device_index = retrieve_and_store_device_index(initialize, device)
             if device_index is None:
                 report_logger.print_error(f"FAIL: Device index not found for {device}")
                 all_passed = False
@@ -552,226 +546,3 @@ def retrieve_and_store_all_indexes(initialize):
                 report_logger.print_error(f"FAIL: Failed to retrieve {band} BSS index for {device}: {e}")
                 all_passed = False
     return all_passed
-
-def verify_mld0_vap_configuration(initialize):
-    """
-    Syntax: verify_mld0_vap_configurations(initialize)
-    Description: Validate the mld0 interface and default SSID on all enabled devices.
-    Parameters: initialize - Testbed initialization and device interface.
-    Return Value: True when all enabled devices have the expected mld0 configuration.
-    Example: verify_mld0_vap_configurations(initialize)
-    """
-    validation_result = True
-    expected_ssid = initialize.read_from_database("controller", "default_ssid")
-    if not expected_ssid:
-        report_logger.print_error("FAIL: controller: default_ssid is missing or empty")
-        return False
-    for device in ["controller"] + get_enabled_extenders(initialize):
-        device_failed = False
-        try:
-            info = initialize.get_iw_interface_details(device, "mld0")
-            missing = info["lines"][:1] != ["Interface mld0"] or info["ssid"] != str(expected_ssid).strip()
-            if missing:
-                validation_result = False
-                device_failed = True
-                report_logger.print_error(f"FAIL: {device}: Invalid mld0 VAP configuration")
-        except Exception as error:
-            validation_result = False
-            device_failed = True
-            report_logger.print_error(f"FAIL: {device}: mld0 check failed: {error}")
-        if not device_failed:
-            report_logger.print_success(f"PASS: {device}: Valid mld0 VAP configuration")
-    if validation_result:
-        report_logger.print_success("PASS: mld0 interface validation completed for all enabled devices")
-    return validation_result
-
-def verify_mesh_and_iot_vap_configurations(initialize):
-    """
-    Syntax: verify_mesh_and_iot_vap_configurations(initialize)
-    Description: Validate mesh and IoT VAP interfaces and SSIDs on all enabled devices.
-    Parameters: initialize - Testbed initialization and device interface.
-    Return Value: True when all expected mesh and IoT VAPs are valid.
-    Example: verify_mesh_and_iot_vap_configurations(initialize)
-    """
-    devices = ["controller"] + get_enabled_extenders(initialize)
-    mesh_ssid = initialize.read_from_database("controller", "mesh_backhaul_ssid")
-    iot_ssid = initialize.read_from_database("controller", "iot_ssids")
-    for name, ssid in (("mesh_backhaul_ssid", mesh_ssid), ("iot_ssids", iot_ssid)):
-        if not isinstance(ssid, str) or not ssid.strip():
-            report_logger.print_error(f"FAIL: {name} is missing or empty in platform.yaml")
-            return False
-    mesh_ssid, iot_ssid = mesh_ssid.strip(), iot_ssid.strip()
-    validation_result = True
-    for device in devices:
-        device_failed = False
-        try:
-            for radio in range(3):
-                for suffix, expected, label in ((".1", mesh_ssid, "mesh"), (".2", iot_ssid, "IoT")):
-                    interface = f"wifi{radio}{suffix}"
-                    info = initialize.get_iw_interface_details(device, interface)
-                    if not info["exists"] or info["ssid"] != expected:
-                        validation_result = False
-                        device_failed = True
-                        report_logger.print_error(f"FAIL: {device}: {label} interface {interface} is missing or has incorrect SSID")
-        except Exception as error:
-            validation_result = False
-            device_failed = True
-            report_logger.print_error(f"FAIL: {device}: VAP validation failed: {error}")
-        if not device_failed:
-            report_logger.print_success(f"PASS: {device}: All mesh and IoT VAP interfaces are valid")
-    return validation_result
-
-def verify_mld0_links_to_private_vaps(initialize):
-    """
-    Syntax: verify_mld0_links_to_private_vaps(initialize)
-    Description: Validate mld0 link IDs and map each link MAC to a private VAP.
-    Parameters: initialize - Testbed initialization and device interface.
-    Return Value: True when all mld0 links map to private VAPs on enabled devices.
-    Example: verify_mld0_links_to_private_vaps(initialize)
-    """
-    expected_link_ids = {0, 1, 2}
-    validation_result = True
-    for device in ["controller"] + get_enabled_extenders(initialize):
-        device_failed = False
-        try:
-            mld_info = initialize.get_iw_interface_details(device, "mld0")
-            if mld_info["link_ids"] != expected_link_ids:
-                validation_result = False
-                device_failed = True
-                report_logger.print_error(f"FAIL: {device}: expected mld0 link IDs {sorted(expected_link_ids)}, found {sorted(mld_info['link_ids'])}")
-                continue
-            wifi_macs = {f"wifi{radio}": initialize.get_iw_interface_details(
-                    device, f"wifi{radio}"
-                )["addr"]
-                for radio in range(3)}
-            mac_to_wifi = {mac: interface for interface, mac in wifi_macs.items() if mac}
-            for link_id in sorted(expected_link_ids):
-                mld_mac = mld_info["link_macs"].get(link_id, "")
-                mapped_interface = mac_to_wifi.get(mld_mac)
-                if not mld_mac or not mapped_interface:
-                    validation_result = False
-                    device_failed = True
-                    report_logger.print_error(f"FAIL: {device}: link ID {link_id} MAC {mld_mac} does not map to a private VAP")
-                else:
-                    report_logger.print_info(f"INFO: {device}: link ID {link_id} maps to {mapped_interface}")
-        except Exception as error:
-            validation_result = False
-            device_failed = True
-            report_logger.print_error(f"FAIL: {device}: mld0 private VAP link validation failed: {error}")
-        if not device_failed:
-            report_logger.print_success(f"PASS: {device}: mld0 links correctly mapped to private VAPs")
-    if validation_result:
-        report_logger.print_success("PASS: mld0 links map correctly to private VAPs in all enabled devices")
-    return validation_result
-
-def validate_mesh_backhaul_interfaces(initialize):
-    """
-    Syntax: validate_mesh_backhaul_interfaces(initialize)
-    Description: Validate mesh backhaul interface presence, type, and 4-address mode.
-    Parameters: initialize - Testbed initialization and device interface.
-    Return Value: True when mesh backhaul interfaces are valid on all enabled devices.
-    Example: validate_mesh_backhaul_interfaces(initialize)
-    """
-    extenders = get_enabled_extenders(initialize)
-    validation_result = True
-    if not extenders:
-        validation_result = False
-        report_logger.print_error("FAIL: No enabled Extenders are configured")
-    for device in ["controller"] + extenders:
-        device_failed = False
-        try:
-            interface = initialize.read_from_database(device, "backhaul_interface")
-            if not interface:
-                validation_result = False
-                device_failed = True
-                report_logger.print_error(f"FAIL: {device}: backhaul_interface is missing from platform.yaml")
-                continue
-            info = initialize.get_iw_interface_details(device, interface)
-            if not info["exists"] or info["type"] != "managed" or info["four_addr"] != "on":
-                validation_result = False
-                device_failed = True
-                report_logger.print_error(f"FAIL: {device}: {interface} is missing or has invalid interface data")
-        except Exception as error:
-            validation_result = False
-            device_failed = True
-            if "No such device" in str(error):
-                report_logger.print_error(f"FAIL: {device}: {interface} is not available")
-            else:
-                report_logger.print_error(f"FAIL: {device}: {interface} validation failed: {error}")
-        if not device_failed:
-            report_logger.print_success(f"PASS: {device}: Valid mesh backhaul interface")
-    if validation_result:
-        report_logger.print_success("PASS: Mesh backhaul interfaces are valid on all enabled devices")
-    return validation_result
-
-def verify_extender_parent_connections(initialize,extenders: list[str] | None = None,
-    iw_dev_snapshot: dict[str, dict[str, dict[str, str]]] | None = None,
-    return_parent_map: bool = False) -> bool | dict[str, str] | None:
-    """
-    Syntax: verify_extender_parent_connections(initialize, extenders=None, iw_dev_snapshot=None, return_parent_map=False)
-    Description: Validate Extender parent connections, reusing one interface snapshot per device;
-                 optionally return a mapping of each Extender to its parent.
-    Parameters: initialize - Testbed interface; extenders - Optional pre-fetched Extender list;
-                iw_dev_snapshot - Optional parsed per-device iw dev snapshot; return_parent_map - Return the parent mapping instead of a bool.
-    Return Value: A bool by default; when return_parent_map is True, a mapping on success
-                  (empty when no Extenders are configured) or None on failure.
-    Example: verify_extender_parent_connections(initialize, return_parent_map=True)
-    """
-    if extenders is None:
-        extenders = get_enabled_extenders(initialize)
-    if not extenders:
-        report_logger.print_info("INFO: No enabled Extenders are configured")
-        return {} if return_parent_map else True
-    validation_result = True
-    parent_by_extender = {}
-    devices = ["controller", *extenders]
-    if iw_dev_snapshot is None:
-        iw_dev_snapshot = {}
-        for device in devices:
-            try:
-                iw_dev_snapshot[device] = parse_iw_dev_output(initialize.get_iw_dev_info(device))
-            except Exception as error:
-                report_logger.print_info(f"INFO: {device}: unable to read wireless interfaces: {error}")
-                iw_dev_snapshot[device] = {}
-    for extender in extenders:
-        parent, bssid = get_extender_parent_device(
-            initialize,
-            extender,
-            devices,
-            iw_dev_snapshot=iw_dev_snapshot,
-        )
-        if not parent or parent == extender:
-            validation_result = False
-            report_logger.print_error(f"FAIL: {extender} is not connected to a testbed device (BSSID: {bssid or 'unknown'})")
-        else:
-            parent_by_extender[extender] = parent
-            report_logger.print_success(f"PASS: {extender} is connected to {parent} through {bssid}")
-    if validation_result:
-        report_logger.print_success("PASS: All enabled extenders are connected within testbed devices")
-    if return_parent_map:
-        return parent_by_extender if validation_result else None
-    return validation_result
-
-def verify_mesh_service_status(initialize):
-    """
-    Syntax: verify_mesh_service_status(initialize)
-    Description: Verify required mesh services on the controller and enabled extenders.
-    Parameters: initialize - Testbed initialization and device interface.
-    Return Value: True when mesh service verification completes successfully.
-    Example: verify_mesh_service_status(initialize)
-    """
-    validation_result = True
-    report_logger.print_info("INFO: Validating services on controller")
-    if verify_controller_services(initialize) is False:
-        validation_result = False
-    else:
-        report_logger.print_success("PASS: controller mesh services are active")
-    for extender in get_enabled_extenders(initialize):
-        report_logger.print_info(f"INFO: Validating services on {extender}")
-        if verify_extender_services(initialize, extender) is False:
-            validation_result = False
-        else:
-            report_logger.print_success(f"PASS: {extender} mesh services are active")
-    if validation_result:
-        report_logger.print_success("PASS: Mesh services validated on all enabled devices")
-    return validation_result

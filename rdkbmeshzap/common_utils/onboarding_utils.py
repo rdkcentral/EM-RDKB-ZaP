@@ -20,7 +20,7 @@ import time
 from packet_analyzer.packet_dissector import *
 from packet_analyzer.message_verify import *
 from packet_analyzer.ieee1905_utils import *
-from rdkbmeshzap.common_utils import report_logger, device_utils
+from rdkbmeshzap.common_utils import report_logger, device_utils, test_environment_checks
 
 def perform_onboarding_and_verify(initialize,onboarding_type="sequential", extenders=None, step_index=None):
     """
@@ -35,7 +35,7 @@ def perform_onboarding_and_verify(initialize,onboarding_type="sequential", exten
     Example: perform_onboarding_and_verify(initialize, "EM_MultiAgentOnboarding_ControllerStability4Agents", onboarding_type="sequential", extenders=["extender1", "extender2", "extender3"], step_index=1)
     """
     if step_index is not None:
-        step_index = 1
+        step_index += 1
     report_logger.print_step(f"Step {step_index}: Get initial topology device count for controller")
     initial_device_count = initialize.get_device_number_of_entries("controller", "de")
     if onboarding_type == "sequential":
@@ -206,26 +206,23 @@ def get_agent_onboarding_timestamps(initialize,pcap_path: str,agent_mac: str,nex
 def validate_mesh_ap_configurations(initialize, step_index):
     """
     Syntax: validate_mesh_ap_configurations(initialize, step_index)
-    Description: Validate the mesh AP configurations on all enabled extenders in the testbed. This includes checking for the presence of mld0 VAPs, mesh and IoT VAPs, mld0 links to private VAPs, mesh backhaul interfaces, extender parent connections, and mesh service status. Logs the results of each validation step.
+    Description: Validate fronthaul and backhaul MLDs, IoT VAPs, extender backhaul stations, parent connections, and mesh service status on enabled devices. Logs the results of each validation step.
     Parameters: initialize - Testbed interface,
                 step_index - Starting step number for test execution logging.
     Return Value: None. Logs the results of each validation step and reports failures if any configuration is not as expected.
     Example: validate_mesh_ap_configurations(initialize, step_index=1)
     """
-    report_logger.print_step(f"Step {step_index}: Verify mld0 VAP is created on all enabled APs in the testbed")
-    device_utils.verify_mld0_vap_configuration(initialize)
+    report_logger.print_step(f"Step {step_index}: Verify the fronthaul MLD and its radio links on all enabled APs in the testbed")
+    test_environment_checks.validate_fronthaul_mld_configuration(initialize)
     step_index += 1
-    report_logger.print_step(f"Step {step_index}: Verify mesh and IoT VAPs are created on all enabled APs in the testbed")
-    device_utils.verify_mesh_and_iot_vap_configurations(initialize)
+    report_logger.print_step(f"Step {step_index}: Verify IoT VAPs on all enabled APs in the testbed")
+    test_environment_checks.validate_iot_vap_configurations(initialize)
     step_index += 1
-    report_logger.print_step(f"Step {step_index}: Verify mld0 links to private VAPs are created on all enabled APs in the testbed")
-    device_utils.verify_mld0_links_to_private_vaps(initialize)
-    step_index += 1
-    report_logger.print_step(f"Step {step_index}: Verify mesh backhaul interfaces are created on all enabled APs in the testbed")
-    device_utils.validate_mesh_backhaul_interfaces(initialize)
+    report_logger.print_step(f"Step {step_index}: Verify backhaul MLD APs and Extender station interfaces in the testbed")
+    test_environment_checks.validate_backhaul_mld_and_station_interfaces(initialize)
     step_index += 1
     report_logger.print_step(f"Step {step_index}: Verify extender parent connection is established on all enabled APs in the testbed")
-    device_utils.verify_extender_parent_connections(initialize)
+    test_environment_checks.validate_extender_parent_connections(initialize)
     step_index += 1
     report_logger.print_step(f"Step {step_index}: Verify mesh service status is UP on all enabled APs in the testbed")
-    device_utils.verify_mesh_service_status(initialize)
+    test_environment_checks.validate_mesh_service_status(initialize)

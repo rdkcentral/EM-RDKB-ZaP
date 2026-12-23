@@ -16,6 +16,7 @@
 # limitations under the License.
 
 from rdkbmeshzap.common_utils import report_logger, onboarding_utils, device_utils
+import time
 
 def test_multi_agent_sequential_onboarding(initialize):
     """
@@ -27,8 +28,9 @@ def test_multi_agent_sequential_onboarding(initialize):
         report_logger.print_step(f"STEP {step_index}: Get Enabled Extenders ")
         extenders = device_utils.get_enabled_extenders(initialize)
         report_logger.print_info(f"INFO: Enabled extenders for sequential onboarding: {extenders}")
-        onboarding_utils.perform_onboarding_and_verify(initialize,onboarding_type="sequential", step_index=step_index)
+        step_index = onboarding_utils.perform_onboarding_and_verify(initialize,onboarding_type="sequential", step_index=step_index)
         step_index += 1
+        time.sleep(30)
         onboarding_utils.validate_mesh_ap_configurations(initialize, step_index)
     finally:
         report_logger.print_test("Exiting test_multi_agent_sequential_onboarding")

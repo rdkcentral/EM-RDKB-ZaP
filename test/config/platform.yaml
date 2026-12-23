@@ -37,14 +37,14 @@ controller:
     ui_home_page_title: 'EasyMesh R6 Pro Controller'        # Title displayed on the Controller web UI
     bridge_iface: 'brlan0'                                  # LAN bridge interface used by the Controller
     bridge_ip: <ip_address>                                  # IP address of the Controller bridge interface
-    backhaul_interface: 'wifi.x'                             # Dynamically discovered managed backhaul interface
+    fronthaul_mld_interface: 'mld0'                         # Fronthaul MLD interface
+    backhaul_mld_interface: 'mld1'                          # Backhaul MLD interface
     backhaul_capture_iface: 'eth0_virt_peer'                # Interface used for capturing backhaul traffic
     filter_1905: 'ether proto 0x893a'                       # Packet capture filter for IEEE 1905 traffic
     wifi_device: 'radio'                                    # Wi-Fi device identifier used by the framework
     wifi_iface: 'default_radio{}'                           # Wi-Fi interface naming pattern
     wifi_ifname: 'wifi'                                     # Base name of the Wi-Fi interface
     wifi_phy_ifname: 'phy'                                  # Base name of the Wi-Fi PHY interface
-    mld_ifname: 'mld'                                       # Multi-Link Device interface name
     iperf_version: 3                                        # iperf version used for traffic testing
     default_ssid: private_ssid                              # Default Wi-Fi SSID
     mesh_backhaul_ssid: mesh_backhaul                       # Mesh backhaul SSID
@@ -63,18 +63,19 @@ controller:
     2g_radio_mac: aa:bb:cc:dd:ee:ff                         # Dynamically discovered 2.4 GHz radio MAC address
     5g_radio_mac: aa:bb:cc:dd:ee:ff                         # Dynamically discovered 5 GHz radio MAC address
     6g_radio_mac: aa:bb:cc:dd:ee:ff                         # Dynamically discovered 6 GHz radio MAC address
-         
+
 extender1:
     bridge_iface: 'brlan0'                                  # LAN bridge interface used by Extender 1
     bridge_ip: <ip_address>                                 # IP address of Extender 1 bridge interface
-    backhaul_interface: 'wifi.x'                            # Dynamically discovered managed backhaul interface
+    fronthaul_mld_interface: 'mld0'                         # Fronthaul MLD interface
+    backhaul_mld_interface: 'mld1'                          # Backhaul MLD interface
     backhaul_capture_iface: 'eth1_virt_peer'                # Interface used for capturing backhaul traffic
     filter_1905: 'ether proto 0x893a'                       # Packet capture filter for IEEE 1905 traffic
     pcap_remote_dir: '/home/root/pcap_logs'                # Directory where packet captures are stored
     pcap_local_dir: '/home/testing/pcap_logs'               # Local capture directory
     wifi_ifname: 'wifi'                                     # Base Wi-Fi interface name on Extender 1
+    backhaul_sta_interface: 'wifi1.3'                       # Connected mesh backhaul station interface
     backhaul_iface_index: <wifi.1.1.sta(n)>                 # Backhaul interface index
-    mld_ifname: 'mld'                                       # MLD interface name on Extender 1
     mld_iface_index: 0                                      # MLD interface index on Extender 1
     iperf_version: 3                                        # iperf version used by Extender 1
     2g_radio_mac: aa:bb:cc:dd:ee:ff                         # Dynamically discovered 2.4 GHz radio MAC address
@@ -84,14 +85,15 @@ extender1:
 extender2:    
     bridge_iface: 'brlan0'                                  # LAN bridge interface used by Extender 2
     bridge_ip: <ip_address>                                 # IP address of Extender 2 bridge interface
-    backhaul_interface: 'wifi.x'                            # Dynamically discovered managed backhaul interface
+    fronthaul_mld_interface: 'mld0'                         # Fronthaul MLD interface
+    backhaul_mld_interface: 'mld1'                          # Backhaul MLD interface
     wifi_ifname: 'wifi'                                     # Base Wi-Fi interface name on Extender 2
+    backhaul_sta_interface: 'wifi1.3'                       # Connected mesh backhaul station interface
     backhaul_capture_iface: 'eth1_virt_peer'                # Interface used for capturing backhaul traffic
     filter_1905: 'ether proto 0x893a'                       # Packet capture filter for IEEE 1905 traffic
     pcap_remote_dir: '/home/root/pcap_logs'                # Directory where packet captures are stored
     pcap_local_dir: '/home/testing/pcap_logs'               # Local capture directory
     backhaul_iface_index2: <wifi.1.1.sta(n)>                # Backhaul interface index
-    mld_ifname: 'mld'                                       # MLD interface name on Extender 2
     mld_iface_index: 0                                      # MLD interface index on Extender 2
     iperf_version: 3                                        # iperf version used by Extender 2
     2g_radio_mac: aa:bb:cc:dd:ee:ff                         # Dynamically discovered 2.4 GHz radio MAC address
@@ -101,14 +103,15 @@ extender2:
 extender3:    
     bridge_iface: 'brlan0'                                  # LAN bridge interface used by Extender 3
     bridge_ip: <ip_address>                                  # IP address of Extender 3 bridge interface
-    backhaul_interface: 'wifi.x'                             # Dynamically discovered managed backhaul interface
+    fronthaul_mld_interface: 'mld0'                         # Fronthaul MLD interface
+    backhaul_mld_interface: 'mld1'                          # Backhaul MLD interface
     backhaul_capture_iface: 'eth1_virt_peer'                # Interface used for capturing backhaul traffic
     filter_1905: 'ether proto 0x893a'                       # Packet capture filter for IEEE 1905 traffic
     pcap_remote_dir: '/home/root/pcap_logs'                # Directory where packet captures are stored
     pcap_local_dir: '/home/testing/pcap_logs'               # Local capture directory
     wifi_ifname: 'wifi'                                     # Base Wi-Fi interface name on Extender 3
+    backhaul_sta_interface: 'wifi1.3'                       # Connected mesh backhaul station interface
     backhaul_iface_index3: <wifi.1.1.sta(n)>                # Backhaul interface index
-    mld_ifname: 'mld'                                       # MLD interface name on Extender 3
     mld_iface_index: 0                                      # MLD interface index on Extender 3
     iperf_version: 3                                        # iperf version used by Extender 3
     2g_radio_mac: aa:bb:cc:dd:ee:ff                         # Dynamically discovered 2.4 GHz radio MAC address
@@ -123,6 +126,19 @@ em_services:
     ieee1905_controller_service: 'ieee1905_em_ctrl'         # IEEE 1905 controller service
     em_agent_service: 'em_agent'                            # EasyMesh agent service
     em_controller_service: 'em_ctrl'                        # EasyMesh controller service
+
+mesh_database:                                              # Unified Wi-Fi Mesh database configuration
+    path: '/var/lib/unified-wifi-mesh/unified_wifi_mesh.db' # SQLite database file on the device
+    tables:                                                 # Tables required for database validation
+        - 'BSSList'
+        - 'DeviceList'
+        - 'NetworkList'
+        - 'NetworkSSIDList'
+        - 'OperatingClassList'
+        - 'PolicyList'
+        - 'RadioList'
+        - 'STAList'
+        - 'ScanResultList'
 
 test_parameters:
     execution_mode: <browser / terminal>                    # Test selection interface: terminal or browser

@@ -38,8 +38,7 @@ def test_multi_agent_onboarding_topology_device_count(initialize):
         report_logger.print_step(f"STEP 2: Retrieving and storing device index into the database for controller and enabled extenders")
         devices = ["controller"] + device_utils.get_enabled_extenders(initialize)
         for device in devices:
-            device_mac = initialize.read_from_database(device, "2g_radio_mac")
-            device_index = device_utils.retrieve_and_store_device_index(initialize, device, device_mac)
+            device_index = device_utils.retrieve_and_store_device_index(initialize, device)
             report_logger.print_info(f"INFO: Device index for {device}: {device_index}")
         report_logger.print_step("STEP 3: Get device ID for controller and enabled extenders from DataElements")
         step_passed = True
