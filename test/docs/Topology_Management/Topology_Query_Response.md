@@ -364,7 +364,7 @@ termination.
 | Topology Response | AP Operational BSS | Exactly one | TLV length and BSS-entry structure are valid. |
 | Topology Response | Multi-AP Profile (`0xB3`) | Exactly one | Length is 1 and the profile value is `0x01`, `0x02`, or `0x03`. |
 | Topology Response | BSS Configuration Report | Exactly one | TLV length and BSS configuration structure are valid. |
-| Topology Response | Device Bridging Capability, Non-1905 Neighbor Device List, 1905 Neighbor Device, Supported Service, Associated Clients, Backhaul STA Radio Capabilities, Agent AP MLD Configuration, Backhaul STA MLD Configuration, or TID-to-Link Mapping Policy | Zero or more | Each occurrence has a valid TLV length and value structure. |
+| Topology Response | Device Bridging Capability, Non-1905 Neighbor Device List, 1905 Neighbor Device, Supported Service, Associated Clients, Backhaul STA Radio Capabilities, Agent AP MLD Configuration, Associated STA MLD Configuration, Backhaul STA MLD Configuration, or TID-to-Link Mapping Policy | Zero or more | Each occurrence has a valid TLV length and value structure. |
 | Topology Response | End of Message (`0x00`) | Exactly one, final TLV | Length is 0 and no trailing data is present. |
 | Topology Response | Any other TLV | Not allowed | Any occurrence fails validation. |
 
