@@ -35,7 +35,7 @@ def test_em_backhaul_phy_rate_stability(initialize):
         report_logger.print_step("STEP 1: Capture baseline PHY rates for each backhaul link")
         for extender_index, extender in enumerate(extenders, start=1):
             try:
-                stored_interface = initialize.read_from_database(extender,"backhaul_interface",)
+                stored_interface = initialize.read_from_database(extender,"backhaul_sta_interface",)
                 if not stored_interface:
                     report_logger.print_error(
                         f"FAIL: {extender}: required backhaul configuration is missing from platform.yaml")

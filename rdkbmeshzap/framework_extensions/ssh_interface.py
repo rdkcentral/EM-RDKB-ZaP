@@ -292,7 +292,7 @@ class SshInterface_Extension(SshInterface):
             total_timeout: Maximum total transfer duration (seconds).
             
         Example:
-            initialize.stream_remote_file(device, "/tmp/em_agent.log", Path("em_agent.log"), compress=True)
+            initialize.stream_remote_file(device, "/rdklogs/logs/em_agent.log", Path("em_agent.log"), compress=True)
 
         Raises:
             RuntimeError: If transport or command execution fails.

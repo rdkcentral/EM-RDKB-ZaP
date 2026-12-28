@@ -86,7 +86,7 @@ class FeatureInterfaceGUI(DatabaseModule,
                    index: str,
                    ssid: str) -> None:        
         """
-        To read ssid from mariadb in controller
+        Check the SSID through the GUI interface.
         """
         zi_logger.print_context()
         raise NotImplementedError("FeatureInterfaceGUI.check_ssid() is not implemented")

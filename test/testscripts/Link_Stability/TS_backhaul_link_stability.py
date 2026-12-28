@@ -37,9 +37,9 @@ def test_em_backhaul_link_stability(initialize):
         for agent in agents:
             try:
                 stored_interface = initialize.read_from_database(
-                    agent, "backhaul_interface")
+                    agent, "backhaul_sta_interface")
                 if not stored_interface:
-                    report_logger.print_error(f"FAIL: {agent}: backhaul_interface is missing from platform.yaml")
+                    report_logger.print_error(f"FAIL: {agent}: backhaul_sta_interface is missing from platform.yaml")
                     continue
                 interfaces[agent] = [stored_interface]
             except Exception as err:

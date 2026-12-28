@@ -16,7 +16,7 @@ throughout the one-hour test duration.
 1. All enabled Extenders are successfully onboarded and visible in the
    EasyMesh topology.
 2. EasyMesh services are running on the Controller and Extenders.
-3. The `backhaul_interface` value is configured for every enabled Extender.
+3. The `backhaul_sta_interface` value is configured for every enabled Extender.
 4. Backhaul link details can be retrieved through the testbed initialization
    interface.
 
@@ -48,7 +48,7 @@ throughout the one-hour test duration.
 
 | Step Number | Controller | Agents | Expected Result |
 |-------------|------------|--------|-----------------|
-| 1 | Verify the topology is healthy and enabled Extenders are available. | Read the configured `backhaul_interface` for each Extender. | Every required backhaul interface is identified. |
+| 1 | Verify the topology is healthy and enabled Extenders are available. | Read the configured `backhaul_sta_interface` for each Extender. | Every required backhaul interface is identified. |
 | 2 | N/A | Capture baseline backhaul state for each interface. | Each baseline link is connected and provides a parent BSSID and connected time. |
 | 3 | N/A | Poll every 10 minutes for 1 hour and validate connection state, parent BSSID, and connected time. | Each link remains connected to the baseline BSSID and connected time is non-decreasing. |
 | 4 | N/A | Capture and validate the final backhaul state. | Every final link satisfies the baseline connectivity, BSSID, and connected-time checks. |
@@ -73,7 +73,7 @@ available and within the allowed drop from baseline.
 1. All enabled Extenders are successfully onboarded and visible in the
    EasyMesh topology.
 2. EasyMesh services are running on the Controller and Extenders.
-3. The `backhaul_interface` value is configured for every enabled Extender.
+3. The `backhaul_sta_interface` value is configured for every enabled Extender.
 4. Backhaul link details, including TX and RX rates, are available.
 
 ---
@@ -128,7 +128,7 @@ minimum threshold and does not degrade beyond the allowed baseline limit.
 1. All enabled Extenders are successfully onboarded and visible in the
    EasyMesh topology.
 2. EasyMesh services are running on the Controller and Extenders.
-3. The `backhaul_interface` value is configured for every enabled Extender.
+3. The `backhaul_sta_interface` value is configured for every enabled Extender.
 4. Backhaul link details, including RSSI, are available.
 
 ---

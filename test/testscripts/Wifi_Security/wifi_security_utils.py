@@ -182,7 +182,7 @@ def reboot_and_recover_device(initialize, device, recovery_type):
         report_logger.print_error(f"FAIL: Failed to reboot the device : {device}: {e}")
         return False
     report_logger.print_info(f"INFO: Waiting for the device {device} to recover")
-    time.sleep(3)
+    time.sleep(30)
     try:
         recover_status = recover_device(initialize, device, cycle_start, recovery_result, recovery_type, pre_reboot_boot_id=pre_reboot_boot_id)
     except Exception as e:

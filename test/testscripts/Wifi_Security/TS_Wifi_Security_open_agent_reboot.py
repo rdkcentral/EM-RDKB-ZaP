@@ -70,7 +70,7 @@ def test_wifi_security_open_agent_reboot(initialize, common_setup):
             except Exception as e:
                 report_logger.print_error(f"FAIL: Failed to get security mode: {e}")
                 return
-
+        
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: getting available extender devices")
         extenders_available = [device for device in device_and_radio_mapping if "extender" in device]
@@ -100,7 +100,7 @@ def test_wifi_security_open_agent_reboot(initialize, common_setup):
         if not device_and_radio_mapping:
             report_logger.print_error("FAIL: No devices remaining due to reboot failures")
             return
-
+        time.sleep(30)
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: Recover Extenders after reboot")
         perform_device_recovery(initialize, device_and_radio_mapping, pre_reboot_boot_ids, cycle_start)

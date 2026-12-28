@@ -90,7 +90,7 @@ def initialize():
 	zaero_obj.configure_platform(platform)
 	for device_name, device_data in Database._Database__database.items():
 		device_data.setdefault(
-			"device_present", device_name not in {"protocol", "test_parameters", "profile_type", "em_services"})
+			"device_present", device_name not in {"protocol", "test_parameters", "profile_type", "em_services", "mesh_database"})
 	pcap_log_dir = zaero_obj.read_from_database("controller", "pcap_remote_dir")
 	pcap_local_dir = zaero_obj.read_from_database("controller", "pcap_local_dir")
 	Path(pcap_local_dir).mkdir(parents=True, exist_ok=True)
@@ -130,14 +130,16 @@ def verify_test_environment(initialize, update_runtime_database):
 		report_logger.print_title("Test Environment Prerequisite Check")
 		try:
 			for check in (
-				test_environment_checks.validate_mld0_vap_configurations,
-				test_environment_checks.validate_mesh_and_iot_vap_configurations,
-				test_environment_checks.validate_mld0_links_to_private_vaps,
-				test_environment_checks.verify_mesh_backhaul_interfaces,
-				test_environment_checks.validate_extender_parent_connections,
-				test_environment_checks.validate_mesh_service_status,
+				("Environment Check 1: Validate fronthaul MLD configuration on all enabled devices", test_environment_checks.validate_fronthaul_mld_configuration),
+				("Environment Check 2: Validate IoT VAP configurations on all enabled devices", test_environment_checks.validate_iot_vap_configurations),
+				("Environment Check 3: Validate backhaul MLD and station interfaces", test_environment_checks.validate_backhaul_mld_and_station_interfaces),
+				("Environment Check 4: Validate parent-device connections for all enabled extenders", test_environment_checks.validate_extender_parent_connections),
+				("Environment Check 5: Validate OneWifiMesh database", test_environment_checks.validate_unified_wifi_mesh_database),
+				("Environment Check 6: Validate mesh services on all enabled devices", test_environment_checks.validate_mesh_service_status),
 			):
+				title, check = check
 				try:
+					report_logger.print_title(title)
 					check_result = check(initialize)
 					if check_result is False:
 						validation_result = False

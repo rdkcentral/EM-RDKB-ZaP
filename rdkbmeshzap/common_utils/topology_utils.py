@@ -115,27 +115,34 @@ def collect_backhaul_macs(initialize, extenders: list[str], interface_details: d
     errors = []
     for extender in extenders:
         try:
-            backhaul_iface = initialize.read_from_database(extender, "backhaul_interface")
+            backhaul_iface = initialize.read_from_database(extender, "backhaul_sta_interface")
         except Exception as error:
-            errors.append(f"{extender}: unable to read backhaul_interface: {error}")
+            errors.append(f"{extender}: unable to read backhaul_sta_interface: {error}")
             continue
         if not backhaul_iface:
-            errors.append(f"{extender}: backhaul_interface is not configured")
+            errors.append(f"{extender}: backhaul_sta_interface is not configured")
             continue
-        backhaul_mac = (
-            interface_details.get(extender, {})
-            .get(backhaul_iface, {})
-            .get("addr", "")
-        )
-        if not backhaul_mac:
+        backhaul_details = interface_details.get(extender, {}).get(backhaul_iface, {})
+        link_macs = backhaul_details.get("link_macs", [])
+        if isinstance(link_macs, dict):
+            link_macs = link_macs.values()
+        backhaul_macs = [
+            str(mac).strip().lower() for mac in [
+                backhaul_details.get("addr", ""),
+                *link_macs,
+            ] if mac
+        ]
+        if not backhaul_macs:
             errors.append(f"{extender}: no MAC address found for {backhaul_iface}")
             continue
         # Index by MAC to detect duplicates while preserving Extender ownership.
-        if backhaul_mac in extender_by_backhaul_mac:
-            errors.append(f"Duplicate backhaul MAC {backhaul_mac} on {extender} and {extender_by_backhaul_mac[backhaul_mac]}")
+        duplicate = next((mac for mac in backhaul_macs if mac in extender_by_backhaul_mac), None)
+        if duplicate:
+            errors.append(f"Duplicate backhaul MAC {duplicate} on {extender} and {extender_by_backhaul_mac[duplicate]}")
             continue
-        extender_by_backhaul_mac[backhaul_mac] = extender
-        report_logger.print_info(f"INFO: {extender}: backhaul interface={backhaul_iface}, MAC={backhaul_mac}")
+        for backhaul_mac in backhaul_macs:
+            extender_by_backhaul_mac[backhaul_mac] = extender
+        report_logger.print_info(f"INFO: {extender}: backhaul interface={backhaul_iface}, MACs={backhaul_macs}")
     if errors:
         report_logger.print_error("FAIL: Backhaul MAC discovery failed: " + "; ".join(errors))
         return None
@@ -219,16 +226,16 @@ def validate_backhaul_associations(extenders: list[str], parent_by_agent: dict[s
     Example: validate_backhaul_associations(extenders, parent_by_agent, extender_by_backhaul_mac, station_macs_by_device)
     """
     errors = []
-    backhaul_mac_by_extender = {
-        extender: mac for mac, extender in extender_by_backhaul_mac.items()
-    }
+    backhaul_macs_by_extender = {}
+    for mac, extender in extender_by_backhaul_mac.items():
+        backhaul_macs_by_extender.setdefault(extender, set()).add(mac)
     for extender in extenders:
         parent = parent_by_agent[extender]
-        backhaul_mac = backhaul_mac_by_extender.get(extender)
-        if backhaul_mac not in station_macs_by_device.get(parent, set()):
-            errors.append(f"{extender}: backhaul MAC {backhaul_mac} was not found in {parent}'s bridge station table")
+        matching_macs = backhaul_macs_by_extender.get(extender, set()).intersection(station_macs_by_device.get(parent, set()))
+        if not matching_macs:
+            errors.append(f"{extender}: none of its backhaul MACs were found in {parent}'s bridge station table")
             continue
-        report_logger.print_info(f"INFO: {extender} backhaul MAC {backhaul_mac} appears in {parent}'s station table")
+        report_logger.print_info(f"INFO: {extender} backhaul MAC {sorted(matching_macs)[0]} appears in {parent}'s station table")
     if errors:
         report_logger.print_error("FAIL: Backhaul association validation failed: " + "; ".join(errors))
         return False
@@ -380,9 +387,17 @@ def map_ui_nodes_to_devices(page, ui_nodes, devices, interface_details, root_id)
     tooltip_locator = page.locator("#custom-tooltip")
     device_radio_macs = {
         device: {
-            str(interface.get("addr", "")).strip().lower()
+            str(mac).strip().lower()
             for interface in interface_details.get(device, {}).values()
-            if interface.get("addr")
+            for mac in (
+                [interface.get("addr", "")]
+                + list(
+                    interface.get("link_macs", {}).values()
+                    if isinstance(interface.get("link_macs", {}), dict)
+                    else interface.get("link_macs", [])
+                )
+            )
+            if mac
         }
         for device in devices
     }

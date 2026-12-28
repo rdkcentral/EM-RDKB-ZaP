@@ -29,8 +29,7 @@ def test_client_association_discovery_easymesh_ssid(initialize):
         report_logger.print_step(f"STEP 1: Retrieving and storing device index into the database for controller and enabled extenders")
         devices = ["controller"] + device_utils.get_enabled_extenders(initialize)
         for device in devices:
-            device_mac = initialize.read_from_database(device, "2g_radio_mac")
-            device_index = device_utils.retrieve_and_store_device_index(initialize, device, device_mac)   
+            device_index = device_utils.retrieve_and_store_device_index(initialize, device)
             report_logger.print_info(f"INFO: Device index for {device}: {device_index}")
         report_logger.print_step("STEP 2: Get SSID from DataElements")
         ssid = initialize.get_ssid("controller", "controller_device_index", 'de')

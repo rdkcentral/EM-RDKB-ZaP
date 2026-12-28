@@ -36,7 +36,6 @@ import datetime
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 def run_tests(base_dir, test_files, cli_args=None, output_callback=None):
     cli_args = list(cli_args or [])

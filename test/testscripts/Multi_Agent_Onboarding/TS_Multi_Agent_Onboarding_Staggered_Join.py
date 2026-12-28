@@ -15,8 +15,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import random
 from rdkbmeshzap.common_utils import report_logger, device_utils, onboarding_utils
+import time
 
 def test_multi_agent_onboarding_staggered_join(initialize):
     """
@@ -34,8 +34,7 @@ def test_multi_agent_onboarding_staggered_join(initialize):
         report_logger.print_step(f"STEP {step_index}: Retrieving and storing device index into the database for controller and enabled extenders")
         devices = ["controller"] + device_utils.get_enabled_extenders(initialize)
         for device in devices:
-            device_mac = initialize.read_from_database(device, "2g_radio_mac")
-            device_utils.retrieve_and_store_device_index(initialize, device, device_mac)
+            device_utils.retrieve_and_store_device_index(initialize, device)
         step_index += 1
         report_logger.print_step(f"STEP {step_index}: Get device ID for controller and enabled extenders from DataElements")
         step_passed = True
@@ -72,6 +71,7 @@ def test_multi_agent_onboarding_staggered_join(initialize):
             extenders= extenders,
             step_index=step_index)
         step_index += 1
+        time.sleep(30)
         onboarding_utils.validate_mesh_ap_configurations(initialize, step_index)
     finally:
         report_logger.print_test("Exiting test_multi_agent_onboarding_staggered_join")

@@ -236,7 +236,7 @@ def get_client_phy_rates(initialize, client: str, host: str | None) -> dict | No
     if host is None:
         return None
     client_mac = initialize.read_from_database(client, "mac").lower()
-    interface = device_utils.get_fronthaul_interface(initialize, host)
+    interface = initialize.read_from_database(host, "fronthaul_mld_interface")
     for station_mac, _ in initialize.get_iw_station_details(host, interface, "records"):
         station_mac = station_mac.lower()
         if station_mac != client_mac:
@@ -288,7 +288,7 @@ def get_client_rssi(initialize, client: str, host: str | None) -> dict | None:
     """
     if host is None:
         return None
-    interface = device_utils.get_fronthaul_interface(initialize, host)
+    interface = initialize.read_from_database(host, "fronthaul_mld_interface")
     client_mac = initialize.read_from_database(client, "mac").lower()
     for station_mac, details in initialize.get_iw_station_details(
         host, interface, "records"):

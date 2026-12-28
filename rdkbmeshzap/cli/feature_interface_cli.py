@@ -32,11 +32,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from importlib.resources import path
 import time
 import re
 import shlex
-from paramiko import file
 from zaero.bridge.database_module import DatabaseModule
 from zaero.bridge.connection_modules import ConnectionModules
 from zaero.bridge.ui_modules import UiModules
@@ -85,24 +83,6 @@ class FeatureInterfaceCLI(DatabaseModule,
         if error != '':
             raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         return str(output).strip()
-
-    def get_wireless_interfaces_list(self, device: str) -> list:
-        """
-        Return wireless interfaces reported by ``iw dev``.
-        """
-        interfaces = (
-            line.split(maxsplit=1)[1]
-            for line in self.get_iw_dev_info(device).splitlines()
-            if line.strip().startswith("Interface ")
-            and len(line.split(maxsplit=1)) == 2
-        )
-        return list(
-            dict.fromkeys(
-                interface
-                for interface in interfaces
-                if not interface.lower().startswith("mld")
-            )
-        )
 
     def get_iw_dev_interface_info(self, device: str, iface: str) -> str:
         """
@@ -211,11 +191,9 @@ class FeatureInterfaceCLI(DatabaseModule,
             frequency_range = (5925, 7125)
         else:
             raise ValueError(f"Unsupported radio-state parameter: {parameter}")
-        mld_ifname = self.db_obj.read_from_database(device, "mld_ifname")
-        mld_iface_index = self.db_obj.read_from_database(device, "mld_iface_index")
-        if not mld_ifname or mld_iface_index is None:
-            raise ValueError(f"Missing MLD interface configuration for {device}")
-        interface = f"{mld_ifname}{mld_iface_index}"
+        interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+        if not interface:
+            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
         interface_details = self.get_iw_interface_details(device, interface)
         lower_frequency, upper_frequency = frequency_range
         return any(
@@ -404,10 +382,12 @@ class FeatureInterfaceCLI(DatabaseModule,
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         try:
-            index_val = self.db_obj.read_from_database(device, index)
             if 'mld' in index:
-                ifname = self.db_obj.read_from_database(device, "mld_ifname") + str(index_val)
+                ifname = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+                if not ifname:
+                    raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
             else:
+                index_val = self.db_obj.read_from_database(device, index)
                 ifname = self.db_obj.read_from_database(device, "wifi_ifname") + str(index_val)
         except Exception as err: # pylint: disable=broad-except
             zi_logger.log(f"ERROR: {err}")
@@ -435,32 +415,74 @@ class FeatureInterfaceCLI(DatabaseModule,
 
     def get_fronthaul_credentials(self, device: str) -> tuple:
         """
-        Return the OneWifiMesh fronthaul SSID and passphrase.
+        Return fronthaul SSID and passphrase from the OneWifiMesh SQLite database.
         """
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         query = (
-            "SELECT SSID, PassPhrase FROM NetworkSSIDList "
-            "WHERE ID LIKE '%Fronthaul%OneWifiMesh%' LIMIT 1;"
+            "SELECT hex(SSID), hex(PassPhrase) "
+            "FROM NetworkSSIDList "
+            "WHERE ID = 'Fronthaul@OneWifiMesh' LIMIT 1;"
         )
-        command = f"mysql -N -B -D OneWifiMesh -e {shlex.quote(query)}"
+        database_path = self.db_obj.read_from_database("mesh_database", "path")
+        if not database_path:
+            raise ValueError(f"Missing database path configuration for {device}")
+        command = (
+            f"sqlite3 -batch -noheader -separator '|' {shlex.quote(database_path)} "
+            f"{shlex.quote(query)}"
+        )
         output, error = connection_obj.execute_command(
             device, command, return_stderr=True
         )
         if error:
             raise RuntimeError(f"Command execution failed: {error.strip()}")
-        values = str(output).strip().split("\t", 1)
-        if len(values) != 2 or not all(values):
+        hex_values = str(output).strip().split("|", 1)
+        if len(hex_values) != 2 or not all(hex_values):
             raise RuntimeError(f"Invalid OneWifiMesh credential row: {output}")
-        return values[0].strip(), values[1].strip()
+        try:
+            ssid, passphrase = (
+                bytes.fromhex(value).decode("utf-8")
+                for value in hex_values
+            )
+        except ValueError as error:
+            raise RuntimeError(f"Invalid OneWifiMesh credential encoding: {error}") from error
+        print(f"OneWifiMesh DB output: SSID={ssid}, PassPhrase={passphrase}")
+        return ssid, passphrase
+
+    def check_unified_wifi_mesh_database(self, device: str) -> bool:
+        """
+        Check that the OneWifiMesh database opens and contains required tables.
+        """
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        query = "SELECT name FROM sqlite_master WHERE type='table';"
+        database_path = self.db_obj.read_from_database("mesh_database", "path")
+        if not database_path:
+            raise ValueError(f"Missing database path configuration for {device}")
+        required_tables = self.db_obj.read_from_database("mesh_database", "tables")
+        if not isinstance(required_tables, (list, tuple)) or not required_tables:
+            raise ValueError(f"Missing or invalid database tables configuration for {device}")
+        command = (
+            f"sqlite3 -batch -noheader {shlex.quote(database_path)} "
+            f"{shlex.quote(query)}"
+        )
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error:
+            raise RuntimeError(f"SQLite database check failed: {error.strip()}")
+        available_tables = set(str(output).splitlines())
+        return set(required_tables).issubset(available_tables)
 
     def get_fronthaul_bssids(self, device: str) -> list:
         """
         Return fronthaul BSSIDs from the device MLD interface.
         """
         zi_logger.print_context()
-        output = self.get_iw_dev_interface_info(device, "mld0")
+        interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+        if not interface:
+            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
+        output = self.get_iw_dev_interface_info(device, interface)
         bssids = re.findall(
             r"link\s+ID\s+\d+\s+link\s+addr\s+([0-9a-fA-F:]{17})",
             str(output),
@@ -565,9 +587,17 @@ class FeatureInterfaceCLI(DatabaseModule,
         band_ranges = {"2.4": (2400, 2483.5), "5": (5000, 5900), "6": (5925, 7125)}
         if band not in band_ranges:
             raise ValueError(f"Unsupported band: {band}")
+        interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+        if not interface:
+            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
         lower_frequency, upper_frequency = band_ranges[band]
-        command = f"iw dev mld0 info | awk '$1 == \"channel\" {{ frequency = $3; gsub(/[()]/, \"\", frequency); if (frequency >= {lower_frequency} && frequency <= {upper_frequency}) print $2 }}'"
-        output, error = connection_obj.execute_command(device, command,return_stderr=True)
+        command = (
+            f"iw dev {shlex.quote(interface)} info | "
+            f"awk -v lower={lower_frequency} -v upper={upper_frequency} "
+            "'$1 == \"channel\" { frequency = $3; gsub(/[()]/, \"\", frequency); "
+            "if (frequency >= lower && frequency <= upper) print $2 }'"
+        )
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
         if error:
             raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
         output = output.strip()
@@ -832,7 +862,10 @@ class FeatureInterfaceCLI(DatabaseModule,
         channel = self.get_operating_channel(device, band)    
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)    
-        command = "iw dev mld0 info | grep 'channel'"    
+        interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+        if not interface:
+            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
+        command = f"iw dev {shlex.quote(interface)} info | grep 'channel'"
         output, error = connection_obj.execute_command( device, command, return_stderr=True)    
         if error:
             raise RuntimeError( f"Command execution failed: {command}. stderr: {error.strip()}")    
@@ -917,10 +950,12 @@ class FeatureInterfaceCLI(DatabaseModule,
 
     def get_bridge_station_interfaces(self, device: str, bridge_iface: str) -> list[str]:
         """
-        Return wireless station interfaces attached to the specified bridge.
+        Return the configured backhaul MLD and its station interfaces when attached to the bridge.
         """
         interfaces = []
         bridge_found = False
+        backhaul_mld_interface = self.db_obj.read_from_database(device, "backhaul_mld_interface")
+
         for line in self.get_bridge_info(device, bridge_iface).splitlines():
             fields = line.split()
             if not fields or fields[0] == "bridge":
@@ -929,12 +964,18 @@ class FeatureInterfaceCLI(DatabaseModule,
                 bridge_found = fields[0] == bridge_iface
                 if bridge_found:
                     candidate = fields[-1]
-                    if candidate.startswith("wifi") and ".sta" in candidate:
+                    if (
+                        candidate == backhaul_mld_interface
+                        or candidate.startswith(f"{backhaul_mld_interface}.sta")
+                    ):
                         interfaces.append(candidate)
                 continue
             if bridge_found:
                 candidate = fields[-1]
-                if candidate.startswith("wifi") and ".sta" in candidate:
+                if (
+                    candidate == backhaul_mld_interface
+                    or candidate.startswith(f"{backhaul_mld_interface}.sta")
+                ):
                     interfaces.append(candidate)
         return list(dict.fromkeys(interfaces))
 

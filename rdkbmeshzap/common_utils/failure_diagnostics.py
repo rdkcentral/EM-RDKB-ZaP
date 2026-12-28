@@ -26,11 +26,16 @@ LOG_TRANSFER_DEADLINE_SECONDS = 600
 DIAGNOSTIC_COMMAND_TIMEOUT = 30
 # Each entry pairs a remote log path with whether to compress it.
 CONTROLLER_LOG_PATHS_WITH_COMPRESSION = (
-    ("/tmp/em_ctrl.log", True),
-    ("/tmp/em_agent.log", True),
-    ("/tmp/em_cli.log", False),
+    ("/rdklogs/logs/em_ctrl.log", True),
+    ("/rdklogs/logs/em_agent.log", True),
+    ("/rdklogs/logs/em_cli.log", False),
+    ("/rdklogs/logs/ieee1905_ctrl_log.txt", True),
+    ("/rdklogs/logs/ieee1905_agent_log.txt", True),
 )
-EXTENDER_LOG_PATHS_WITH_COMPRESSION = (("/tmp/em_agent.log", True),)
+EXTENDER_LOG_PATHS_WITH_COMPRESSION = (
+    ("/rdklogs/logs/em_agent.log", True),
+    ("/rdklogs/logs/ieee1905_agent_log.txt", True),
+)
 # Service names checked for each device.
 CONTROLLER_SERVICES = ("em_ctrl", "ieee1905_em_ctrl", "ieee1905_em_agent", "em_agent", "onewifi")
 EXTENDER_SERVICES = ("em_agent", "ieee1905_em_agent", "onewifi")
@@ -117,38 +122,42 @@ def collect_device_failure_diagnostics(initialize, scenario_dir, device):
         if device == "controller"
         else EXTENDER_LOG_PATHS_WITH_COMPRESSION
     )
-    # Snapshot all configured logs in parallel before collecting live command state.
-    with ThreadPoolExecutor(max_workers=len(log_paths_with_compression) + 1) as executor:
-        transfers = {}
-        for remote_path, compress in log_paths_with_compression:
-            suffix = ".gz" if compress else ""
-            local_path = device_dir / f"{Path(remote_path).name}{suffix}"
-            transfers[executor.submit(stream_log, initialize, device, remote_path, local_path, compress=compress)] = (remote_path, local_path)
-        onewifi_local_path = device_dir / "onewifi_logs.tar.gz"
-        transfers[
-            executor.submit(
-                stream_log,
+    # Keep one transfer active per device; concurrent channels on a shared SSH
+    log_transfers = [
+        (
+            remote_path,
+            device_dir / f"{Path(remote_path).name}{'.gz' if compress else ''}",
+            compress,
+            None,
+        )
+        for remote_path, compress in log_paths_with_compression
+    ]
+    log_transfers.append(
+        (
+            "OneWifi logs in /rdklogs/logs",
+            device_dir / "onewifi_logs.tar.gz",
+            False,
+            "cd /rdklogs/logs && "
+            "find . -type f -iname 'wifi*' -print | tar -czf - -T -",
+        )
+    )
+    # A failed log is recorded, but does not prevent other diagnostics from being collected.
+    for remote_path, local_path, compress, remote_command in log_transfers:
+        try:
+            stream_log(
                 initialize,
                 device,
-                "/rdklogs/logs",
-                onewifi_local_path,
-                remote_command=(
-                    "cd /rdklogs/logs && "
-                    "find . -type f -iname 'wifi*' -print | tar -czf - -T -"
-                ),
+                remote_path if remote_command is None else "/rdklogs/logs",
+                local_path,
+                compress=compress,
+                remote_command=remote_command,
             )
-        ] = ("OneWifi logs in /rdklogs/logs", onewifi_local_path)
-        # A failed log is recorded, but does not prevent other diagnostics from being collected.
-        for future in as_completed(transfers):
-            remote_path, local_path = transfers[future]
-            try:
-                future.result()
-                if local_path.is_file():
-                    diagnostic_paths.append(local_path)
-            except Exception as error:
-                message = f"FAIL: {device}: log collection failed for {remote_path} ({type(error).__name__}): {error!r}"
-                report_logger.print_error(message)
-                debug_sections.append(f"{message}\n")
+            if local_path.is_file():
+                diagnostic_paths.append(local_path)
+        except Exception as error:
+            message = f"FAIL: {device}: log collection failed for {remote_path} ({type(error).__name__}): {error!r}"
+            report_logger.print_error(message)
+            debug_sections.append(f"{message}\n")
     # Capture service and interface state after the log snapshot.
     try:
         services = CONTROLLER_SERVICES if device == "controller" else EXTENDER_SERVICES
