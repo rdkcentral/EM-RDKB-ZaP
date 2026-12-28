@@ -16,7 +16,7 @@ Verify that valid IEEE 1905 Topology Query and Topology Response exchanges resum
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
-| Network Topology Type | Active EasyMesh topology |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Packet Analyzer | IEEE 1905 packet analysis tool |
 
 ---
@@ -38,8 +38,7 @@ Verify that valid IEEE 1905 Topology Query and Topology Response exchanges resum
 | Recovery Trigger | Controller reboot |
 | Maximum Query-to-Response Interval | 1 second |
 | Topology Propagation Observation Period | 60 seconds after recovery |
-
-| Network Topology | Controller and  Extenders in an active EasyMesh topology |
+| Network Topology | Controller and Extenders in a hybrid EasyMesh topology |
 
 ---
 
@@ -81,7 +80,7 @@ Controller.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
-| Network Topology Type | Active EasyMesh topology |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Packet Analyzer | IEEE 1905 packet analysis tool |
 
 ---
@@ -141,6 +140,7 @@ Topology Query and Response exchanges after service recovery.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Service Under Test | Extender `em_agent` |
 | Packet Analyzer | IEEE 1905 packet analysis tool |
 
@@ -203,6 +203,7 @@ consecutive `em_agent` restart and recovery cycles.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Service Under Test | Extender `em_agent` |
 | Packet Analyzer | IEEE 1905 packet analysis tool |
 
@@ -268,6 +269,7 @@ Extenders after one Extender is removed and all remaining Extenders reboot.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | At least two EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Power Control | Configured Extender power controller |
 | Packet Analyzer | IEEE 1905 packet analysis tool |
 
@@ -333,6 +335,7 @@ termination.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Packet Analyzer | IEEE 1905 TLV parser and validation utilities |
 
 ## Pre-Requisites
@@ -353,6 +356,7 @@ termination.
 | Maximum Query-to-Response Interval | 1 second |
 | Topology Query Mandatory TLVs | Multi-AP Profile, End of Message |
 | Topology Response Mandatory TLVs | Device Information, AP Operational BSS, Multi-AP Profile, BSS Configuration Report, End of Message |
+| Network Topology | Controller and enabled Extenders in a hybrid EasyMesh topology |
 
 ### TLV Validation Criteria
 
@@ -404,6 +408,7 @@ local interface.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Recovery Target | One randomly chosen target Extender |
 | Service Under Test | Extender `em_agent` |
 | Packet Analyzer | IEEE 1905 TLV parser |
@@ -471,6 +476,7 @@ power-off; the target must not originate a Response.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | At least two EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Power Control | Configured Extender power controller |
 | Packet Analyzer | IEEE 1905 TLV parser |
 
@@ -539,6 +545,7 @@ the aggregate validated entries reflect the cumulative active topology.
 |-----------|-------------|
 | Controller | EasyMesh Controller |
 | Extenders | EasyMesh Agents |
+| Network Topology Type | Hybrid EasyMesh topology |
 | Power Control | Configured Extender power controller |
 | Packet Analyzer | IEEE 1905 TLV parser |
 
@@ -583,7 +590,7 @@ the aggregate validated entries reflect the cumulative active topology.
 | 9 | Validate Query/Response presence for the Controller and each Extender currently powered on after that Extender's first post-recovery Topology Discovery. | N/A | Each expected powered-on Extender has at least one matching post-Discovery Topology Response before Neighbor Device TLV validation begins. Queries before an Extender's Discovery boundary are not treated as failures. |
 | 10 | Validate each 1905 Neighbor Device TLV against the expected neighbor set for its responder and local interface. | N/A | Every applicable interface-specific TLV contains exactly its expected neighbors. |
 | 11 | Aggregate the validated neighbor entries across the current capture and compare them with the cumulative active topology. | N/A | The Controller and every Extender powered on so far are represented in the aggregate topology. |
-| 12 | Repeat Steps 4-11 for each remaining Extender. | Add one Extender per cycle. | Each addition produces valid interface-specific TLVs and an aggregate topology containing all devices active in that cycle. |
+| 12 | Repeat Steps 3-11 for each remaining Extender. | Select and add one Extender per cycle. | Each addition produces valid interface-specific TLVs and an aggregate topology containing all devices active in that cycle. |
 | 13 | N/A | Restore power to every Extender during cleanup. | All configured Extenders are powered on when the test exits. |
 
 ---
