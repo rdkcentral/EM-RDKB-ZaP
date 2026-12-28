@@ -62,7 +62,7 @@ Verify that 3 EasyMesh Agents can successfully complete Multi-Agent onboarding  
 
 ## Objective
 
-Verify that 3 EasyMesh Agents can successfully complete Multi-AP onboarding to a single Controller when powered on and onboarded simultaneously (parallel/near-concurrent CMDU exchanges).
+Verify that EasyMesh Agents can successfully complete Multi-AP onboarding to a single Controller when powered on and onboarded simultaneously.
 
 ---
 
@@ -552,8 +552,9 @@ Positive
 | Number of Agents | 3 |
 | Extender selection | Random enabled extender |
 | Reboot method | CLI |
-| Interface | `mld0` |
-| Channel verification | `iw dev mld0 info` |
+| Fronthaul Interface | `mld0` |
+| Backhaul Interface | `mld1` |
+| Channel verification | `iw dev mld0 info` and `iw dev mld1 info` |
 | Original channel | Current operating channel |
 | Target channel | Preselected supported channel |
 
@@ -562,12 +563,12 @@ Positive
 | Step Number | Controller | Agent | Expected Result |
 |---|---|---|---|
 | 1 | Retrieve the list of enabled extenders using `get_enabled_extenders()` and randomly select one extender. | N/A | One enabled extender is randomly selected for reboot. |
-| 2 | Execute `iw dev mld0 info` and record the channel, frequency, width and link ID for each MLD link. | Execute `iw dev mld0 info` on all enabled Agents and record the corresponding values. | Initial channel and frequency information is recorded for all devices. |
+| 2 | Execute `iw dev mld0 info`, `iw dev mld1 info` and record the channel, frequency, width and link ID for each MLD link. | Execute `iw dev mld0 info` and `iw dev mld1 info` on all enabled Agents and record the corresponding values. | Initial channel and frequency information is recorded for all devices. |
 | 3 | Initiate reboot of the randomly selected extender using `initialize.reboot_device(reboot_device, "cli")`. | Selected Agent starts rebooting. | Selected Agent enters the reboot process. |
 | 4 | While the selected Agent is rebooting/rejoining, trigger the operating channel change on the Controller using GUI or supported configuration API. | Selected Agent continues its reboot/rejoin process. | Controller successfully applies the new operating channel. |
-| 5 | Verify the Controller's operating channel using `iw dev mld0 info`. | N/A | Controller reports the new channel and corresponding frequency for the selected link. |
+| 5 | Verify the Fronthaul and Backhaul operating channel using `iw dev mld0 info` and `iw dev mld1 info`. | N/A | Controller reports the new channel and corresponding frequency for the selected link. |
 | 6 | Wait for the selected Agent to become operational and reconnect to the Controller. | Selected Agent completes reboot and rejoins the network. | Selected Agent successfully reconnects. |
-| 7 | Execute `iw dev mld0 info` on all three Agents and retrieve the channel and frequency for the selected link ID. | All Agents report their current MLD link information. | All Agents report the expected new operating channel and frequency. |
+| 7 | Execute `iw dev mld0 info` and `iw dev mld1 info` on all three Agents and retrieve the channel and frequency for the selected link ID. | All Agents report their current MLD link information. | All Agents report the expected new operating channel and frequency. |
 | 8 | Verify the final connectivity status of all three Agents. | All Agents maintain their Controller connection. | All three Agents are connected and operating with the expected channel configuration. |
 
 ---
