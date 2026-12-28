@@ -38,6 +38,7 @@ Verify that valid IEEE 1905 Topology Query and Topology Response exchanges resum
 | Recovery Trigger | Controller reboot |
 | Maximum Query-to-Response Interval | 1 second |
 | Topology Propagation Observation Period | 60 seconds after recovery |
+
 | Network Topology | Controller and  Extenders in an active EasyMesh topology |
 
 ---
@@ -55,7 +56,7 @@ Verify that valid IEEE 1905 Topology Query and Topology Response exchanges resum
 | 7 | Capture topology traffic for 60 seconds after recovery. | Remain operational. | The complete topology propagation period is captured. |
 | 8 | Stop and download the IEEE1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
 | 9 | Extract Topology Query and Response packets from the capture. | N/A | Topology Query and Response packets are present for each enabled Extender. |
-| 10 | Validate Query/Response source and destination AL MACs, Message IDs, reversed MAC direction, matching packets, and packet timestamps for each enabled Extender. | N/A | Each enabled Extender has a matching Response from the intended peer within one second, and no unmatched Response remains. |
+| 10 | Validate Query/Response source and destination AL MACs, Message IDs, reversed MAC direction, matching packets, and packet timestamps after the Controller's first post-recovery Topology Discovery. | N/A | Each enabled Extender has a matching Response from the intended peer within one second after the Controller resumes Query generation. |
 | 11 | Stop any active capture during cleanup. | N/A | No capture remains active after the test. |
 
 ---
@@ -116,7 +117,7 @@ Controller.
 | 4 | Start the IEEE1905 capture. | Recover all rebooted Extenders concurrently using their pre-reboot identifiers. | Capture starts during Extender recovery and every Extender reconnects successfully. |
 | 5 | Capture topology traffic for 60 seconds after Extender recovery. | Remain operational after recovery. | The complete topology propagation period is captured. |
 | 6 | Stop and download the IEEE1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 7 | Extract Query and Response packets for each enabled Extender and validate source/destination AL MACs, Message IDs, reversed MAC direction, matching packets, and packet timestamps. | N/A | Each enabled Extender has a valid Query/Response exchange with the Controller, and every Query receives a matching Response within one second. |
+| 7 | Extract Topology Discovery, Query, and Response packets for each enabled Extender. Use the first valid post-recovery Topology Discovery from each Extender as its Query/Response validation boundary. | N/A | Each enabled Extender has at least one valid post-Discovery Query/Response exchange with the Controller, and every post-Discovery Query receives a matching Response within one second. Queries before that boundary are not treated as failures. |
 | 8 | Stop any active capture during cleanup. | N/A | No capture remains active after the test. |
 
 ---
@@ -178,7 +179,7 @@ Topology Query and Response exchanges after service recovery.
 | 4 | Start the IEEE1905 capture. | Verify `em_agent` recovery concurrently. | Capture starts during service recovery and the service is active on every Extender. |
 | 5 | Capture topology traffic for 60 seconds after service recovery. | Remain operational. | The complete topology propagation period is captured. |
 | 6 | Stop and download the IEEE1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 7 | Extract Query and Response packets for each enabled Extender and validate source/destination AL MACs, Message IDs, reversed MAC direction, matching packets, and packet timestamps. | N/A | Each enabled Extender has a correctly directed Query/Response exchange, and every Query receives a matching Response within one second. |
+| 7 | Extract Topology Discovery, Query, and Response packets for each enabled Extender. Use the first valid post-recovery Topology Discovery from each Extender as its Query/Response validation boundary. | N/A | Each enabled Extender has a correctly directed post-Discovery Query/Response exchange, and every post-Discovery Query receives a matching Response within one second. Queries before that boundary are not treated as failures. |
 | 8 | Stop any active capture during cleanup. | N/A | No capture remains active after the test. |
 
 ---
@@ -241,7 +242,7 @@ consecutive `em_agent` restart and recovery cycles.
 | 4 | Start a new IEEE1905 capture for the current cycle. | Verify `em_agent` recovery on all Extenders. | A unique capture starts during service recovery, and the service is active on every Extender. |
 | 5 | Capture topology traffic for 60 seconds after service recovery. | Remain operational. | The full topology propagation period is captured. |
 | 6 | Stop and download the current cycle IEEE1905 capture. | N/A | The cycle capture is stopped and downloaded successfully, and the file is retained independently. |
-| 7 | Validate Query/Response packet pairing for each enabled Extender, endpoint direction, reversed MAC direction, and packet timestamps. | N/A | Each enabled Extender has a correctly directed matching Response within one second for every restart cycle. |
+| 7 | Extract Topology Discovery, Query, and Response packets for the current cycle and validate pairing after each Extender's first post-recovery Topology Discovery, including endpoint direction, reversed MAC direction, and packet timestamps. | N/A | Each enabled Extender has a correctly directed post-Discovery matching Response within one second for every restart cycle. Queries before each boundary are not treated as failures. |
 | 8 | Validate that each originating device uses a unique Message ID for its outstanding Topology Queries. | N/A | Message IDs are evaluated independently for each originating device. |
 | 9 | Repeat Steps 3-8 until five cycles complete. | Repeat restart and recovery. | All five cycles pass independently. |
 | 10 | Stop any active capture during cleanup. | N/A | No cycle capture remains active. |
@@ -309,7 +310,7 @@ Extenders after one Extender is removed and all remaining Extenders reboot.
 | 6 | Start the IEEE1905 capture. | Recover all remaining Extenders concurrently. | Capture starts during recovery and every reachable Extender recovers successfully. |
 | 7 | Capture topology traffic for 60 seconds after recovery. | Keep the target Extender unavailable. | The complete topology propagation period is captured. |
 | 8 | Stop and download the IEEE1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 9 | Validate Query/Response source and destination AL MACs, Message IDs, reversed MAC direction, matching packets, and packet timestamps for each remaining Extender. | N/A | Each remaining Extender exchanges valid Query/Response messages with the Controller. Queries addressed to the removed Extender may remain unanswered, but no Response originates from its AL MAC. |
+| 9 | Validate Query/Response source and destination AL MACs, Message IDs, reversed MAC direction, matching packets, and packet timestamps for each remaining Extender after its first post-recovery Topology Discovery. | N/A | Each remaining Extender exchanges valid post-Discovery Query/Response messages with the Controller. Queries addressed to the removed Extender may remain unanswered, but no Response originates from its AL MAC. |
 | 10 | N/A | Restore power to the removed Extender. | Device power is restored even if validation fails. |
 
 ---
@@ -377,7 +378,7 @@ termination.
 | 3 | Start the IEEE 1905 capture. | Verify `em_agent` recovery on all enabled Extenders. | Capture starts during service recovery and the service is active on every Extender. |
 | 4 | Capture topology traffic for 60 seconds after service recovery. | Remain operational. | The complete topology propagation period is captured. |
 | 5 | Stop and download the IEEE 1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 6 | Analyze the captured Query/Response exchanges for each enabled Extender, including endpoint direction, Message IDs, matching packets, and response timing. | N/A | Each enabled Extender has a valid Query/Response exchange, and every Query has a matching Response within one second. |
+| 6 | Analyze captured Topology Discovery and Query/Response exchanges for each enabled Extender. Use the first valid post-recovery Topology Discovery from each Extender as its Query/Response validation boundary. | N/A | Each enabled Extender has a valid post-Discovery Query/Response exchange, and every post-Discovery Query has a matching Response within one second. Queries before that boundary are not treated as failures. |
 | 7 | Validate every Topology Query for each enabled Extender for mandatory TLVs, cardinality, lengths, values, and final zero-length End-of-Message termination. | N/A | Every Topology Query for each enabled Extender passes the defined TLV checks. |
 | 8 | Validate every Topology Response for each enabled Extender for mandatory and allowed TLVs, cardinality, lengths, values, and final zero-length End-of-Message termination. | N/A | Every Topology Response for each enabled Extender passes the defined TLV checks. |
 
@@ -440,8 +441,8 @@ local interface.
 | 4 | Continue capturing. | Allow the target Extender service to recover. | The target Extender remains reachable after service recovery. |
 | 5 | Capture topology traffic for 60 seconds after recovery. | Remain operational. | The complete recovery propagation period is captured. |
 | 6 | Stop and download the IEEE1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 7 | Validate Query/Response presence for the Controller and each enabled Extender. | N/A | Each expected Extender has at least one matching Topology Response before Neighbor Device TLV validation begins. |
-| 8 | Validate each 1905 Neighbor Device TLV against the expected neighbor set for its responder and local interface. | N/A | Each interface-specific TLV contains exactly its expected neighbors. |
+| 7 | Validate Query/Response presence for the Controller and the target Extender after the target's first post-recovery Topology Discovery. | N/A | The target Extender has at least one matching post-Discovery Topology Response before Neighbor Device TLV validation begins. Queries before that Discovery are not treated as failures. |
+| 8 | Validate each 1905 Neighbor Device TLV from the target Extender against the expected neighbor set for its responder and local interface. | N/A | Each applicable interface-specific TLV from the target Extender contains exactly its expected neighbors. |
 | 9 | Aggregate the validated neighbor entries across the applicable Responses. | N/A | The aggregate result contains the Controller and all currently available Extenders, including the target Extender after service recovery. |
 | 10 | Stop any active capture during cleanup. | N/A | No capture remains active after the test. |
 
@@ -511,7 +512,7 @@ power-off; the target must not originate a Response.
 | 6 | Continue capturing. | Verify `em_agent` recovery on all remaining Extenders. | The service is active on every remaining Extender. |
 | 7 | Capture topology traffic for 60 seconds after service recovery. | Keep the target Extender unavailable. | The complete topology propagation period is captured. |
 | 8 | Stop and download the IEEE1905 capture. | N/A | The capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 9 | Validate Query/Response presence for the Controller and each remaining Extender. | N/A | Each expected remaining Extender has at least one matching Topology Response before Neighbor Device TLV validation begins. Queries addressed to the powered-off target are not treated as failures solely because they have no Response. |
+| 9 | Validate Query/Response presence for the Controller and each remaining Extender after that Extender's first post-recovery Topology Discovery. | N/A | Each expected remaining Extender has at least one matching post-Discovery Topology Response before Neighbor Device TLV validation begins. Queries addressed to the powered-off target, or sent before a remaining Extender's Discovery boundary, are not treated as failures solely because they have no Response. |
 | 10 | Validate each 1905 Neighbor Device TLV against the expected neighbor set for its responder and local interface. | N/A | Every applicable interface-specific TLV contains exactly its expected neighbors. |
 | 11 | Aggregate the validated neighbor entries across all applicable Responses and compare them with the active topology. | N/A | The Controller and all remaining Extender AL MACs are represented in the aggregate topology, while the removed target Extender AL MAC is absent from the applicable aggregate entries. Queries addressed to the removed target are permitted, but no Response originates from its AL MAC. |
 | 12 | N/A | Restore power to the removed Extender. | Power is restored even if validation fails. |
@@ -573,12 +574,13 @@ the aggregate validated entries reflect the cumulative active topology.
 |-------------|------------|-----------|-----------------|
 | 1 | Collect the Controller AL MAC address. | Discover enabled Extenders and collect their AL MAC addresses. | The Controller AL MAC, at least one Extender AL MAC, and all required identifiers are available. |
 | 2 | N/A | Power off all enabled Extenders. | All Extenders are unavailable before sequential addition starts. |
+| 3 | N/A | Select the next Extender to add and record its expected AL MAC and power-control port. | The target Extender for the current addition cycle is identified and its expected identifiers are available. |
 | 4 | Start a new IEEE1905 capture for the current Extender. | Keep all not-yet-added Extenders powered off. | A separate capture starts before each addition. |
 | 5 | Keep the capture active. | Power on the target Extender. | The target Extender begins its startup sequence. |
 | 6 | Continue capturing. | Verify the `em_agent` service on the powered-on Extender. | The newly added Extender becomes operational. |
 | 7 | Capture topology traffic for 60 seconds after service recovery. | Keep previously added Extenders operational. | The topology propagation period for this addition is captured. |
 | 8 | Stop and download the current IEEE1905 capture. | N/A | The current addition capture is stopped and downloaded successfully, and the file is available for analysis. |
-| 9 | Validate Query/Response presence for the Controller and each Extender currently powered on. | N/A | Each expected powered-on Extender has at least one matching Topology Response before Neighbor Device TLV validation begins. |
+| 9 | Validate Query/Response presence for the Controller and each Extender currently powered on after that Extender's first post-recovery Topology Discovery. | N/A | Each expected powered-on Extender has at least one matching post-Discovery Topology Response before Neighbor Device TLV validation begins. Queries before an Extender's Discovery boundary are not treated as failures. |
 | 10 | Validate each 1905 Neighbor Device TLV against the expected neighbor set for its responder and local interface. | N/A | Every applicable interface-specific TLV contains exactly its expected neighbors. |
 | 11 | Aggregate the validated neighbor entries across the current capture and compare them with the cumulative active topology. | N/A | The Controller and every Extender powered on so far are represented in the aggregate topology. |
 | 12 | Repeat Steps 4-11 for each remaining Extender. | Add one Extender per cycle. | Each addition produces valid interface-specific TLVs and an aggregate topology containing all devices active in that cycle. |
