@@ -843,7 +843,7 @@ class FeatureInterface(FeatureInterfaceModules):
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.get_band(device, index)     
 
-    def get_bss_bssid(self, device, device_index: str, radio_index: str, bss_index:str, method:str = 'cli') -> str:
+    def get_bss_bssid(self, device, device_index: str, radio_index: str, bss_index:str, method:str = 'de') -> str:
         """
         Get the BSSID for each radio using the device index and radio index.
         """
