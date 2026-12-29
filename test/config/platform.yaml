@@ -170,3 +170,5 @@ test_parameters:
         aa:bb:cc:dd:ee:ff : 0xff                             # replace with extender3 al mac and its multi-ap profile type
     client_association:
         association_cycles: 10                               # Number of association/disassociation cycles to perform
+    multi_ap_onboarding:
+        change_band: '2.4'                                   # Band to change during the test (options: '2.4', '5', '6')
