@@ -52,23 +52,22 @@ def test_multi_agent_onboarding_ssid_change_during_onboarding(initialize):
         step_index += 1
         time.sleep(5)
         report_logger.print_step(f"Step {step_index}: Query Network SSID, Haultype and Band from the controller's Data Elements")
-        controller_index = initialize.read_from_database("controller", "controller_device_index")
         report_logger.print_step("Retrieve Network SSID from the Data Elements")
-        network_ssid = initialize.get_ssid("controller", controller_index, 'de')
+        network_ssid = initialize.get_ssid("controller", "controller_device_index", 'de')
         if network_ssid is None:
             report_logger.print_error("FAIL: Failed to get network SSID from the Data Elements")
         else:
             report_logger.print_success(f"PASS: Network SSID successfully retrieved from the Data Elements : {network_ssid}")
         time.sleep(5)
         report_logger.print_step("Retrieve Network Haul Type from the Data Elements")
-        haultype = initialize.get_haultype("controller", controller_index, 'de')
+        haultype = initialize.get_haultype("controller", "controller_device_index", 'de')
         if haultype is None:
             report_logger.print_error("FAIL: Failed to get haultype from the Data Elements")
         else:
             report_logger.print_success(f"PASS: Haul type successfully retrieved from the Data Elements : {haultype}")
         time.sleep(5)
         report_logger.print_step("Retrieve Network Band from the Data Elements")
-        band = initialize.get_band("controller", controller_index, 'de')
+        band = initialize.get_band("controller", "controller_device_index", 'de')
         if band is None:
             report_logger.print_error(f"Failed to get band from the Data Elements")
         else:
@@ -125,7 +124,7 @@ def test_multi_agent_onboarding_ssid_change_during_onboarding(initialize):
         random_ssid = initialize.get_random_ssid()
         initialize.set_ssid("controller", "mld_iface_index", random_ssid, 'gui')
         time.sleep(10)
-        current_ssid = initialize.get_ssid("controller", controller_index, 'de')
+        current_ssid = initialize.get_ssid("controller", "controller_device_index", 'de')
         if current_ssid != random_ssid:
             report_logger.print_error(f"FAIL: SSID change on controller failed. Expected: {random_ssid}, Got: '{current_ssid}'")
         else:
@@ -143,7 +142,6 @@ def test_multi_agent_onboarding_ssid_change_during_onboarding(initialize):
         else:
             report_logger.print_success("PASS: Device indexes, Radio indexes, and BSS indexes retrieved and stored successfully for the controller and enabled extenders.")
         time.sleep(10)
-        controller_index = initialize.read_from_database("controller", "controller_device_index")
         step_index += 1
         report_logger.print_step(f"Step {step_index}: Query device number of entries in the Controller's Data Elements model after onboarding the new Agent.")
         device_count_after = initialize.get_device_number_of_entries("controller", 'de')
@@ -157,7 +155,7 @@ def test_multi_agent_onboarding_ssid_change_during_onboarding(initialize):
                 report_logger.print_error("FAIL: Device number of entries did not increase after onboarding the new Agent.")
         step_index += 1
         report_logger.print_step(f"Step {step_index}: Re-Query Network SSID from the controller's Data Elements after onboarding the new Agent.")
-        network_ssid_after = initialize.get_ssid("controller", controller_index, 'de')
+        network_ssid_after = initialize.get_ssid("controller", "controller_device_index", 'de')
         if network_ssid_after == network_ssid:
             report_logger.print_error("FAIL: Network SSID remains unchanged after onboarding the new Agent.")
         else:
@@ -202,7 +200,7 @@ def test_multi_agent_onboarding_ssid_change_during_onboarding(initialize):
         random_client = random.choice(device_utils.get_enabled_clients(initialize))
         report_logger.print_info(f"INFO: Randomly selected client for connection: {random_client}")
         password = initialize.get_fronthaul_password("controller", 'gui')
-        time.sleep(5)
+        time.sleep(30)
         client_connected = client_utils.remove_and_connect_client(initialize, random_client, network_ssid_after, password, random_extender)
         if client_connected:
             report_logger.print_success("PASS: Client successfully connected to the newly onboarded extender.")
@@ -212,7 +210,7 @@ def test_multi_agent_onboarding_ssid_change_during_onboarding(initialize):
         default_ssid = initialize.read_from_database("controller", "default_ssid")
         initialize.set_ssid("controller", "mld_iface_index", default_ssid, 'gui')
         time.sleep(10)
-        updated_default_ssid = initialize.get_ssid("controller", controller_index, 'de')
+        updated_default_ssid = initialize.get_ssid("controller", "controller_device_index", 'de')
         if updated_default_ssid == default_ssid:
             report_logger.print_success("PASS: SSID was set to default successfully.")
         else:

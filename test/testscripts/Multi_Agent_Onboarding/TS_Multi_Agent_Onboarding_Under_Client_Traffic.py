@@ -38,7 +38,14 @@ def test_multi_agent_onboarding_under_client_traffic(initialize):
         initialize.pdu_off("pdu", port)
         report_logger.print_info(f"INFO: Power off command sent to Extender {random_extender} on port {port}")
         step_index += 1
-        clients = device_utils.get_enabled_clients(initialize)
+        clients = [
+             client for client in device_utils.get_enabled_clients(initialize)
+             if client.split("_wlan_client")[0] in extenders
+             and client.split("_wlan_client")[0] != random_extender
+         ]
+        if not clients:
+             report_logger.print_error("FAIL: No clients are available on another enabled extender")
+             return
         report_logger.print_info(f"INFO: Enabled clients : {clients}")
         report_logger.print_step(f"Step {step_index}: Choose one random client from enabled clients for traffic generation")
         random_client = [random.choice(clients)]
@@ -62,8 +69,8 @@ def test_multi_agent_onboarding_under_client_traffic(initialize):
         step_index +=1
         report_logger.print_step(f"Step {step_index}: Connect selected clients to EasyMesh SSID and verify association")
         selected_clients = [random_client[0]]
-        connected_clients = (traffic_utils.connect_and_verify_clients(initialize, selected_clients))
-        if not connected_clients:
+        connected_clients, clients_connected = (traffic_utils.connect_and_verify_clients(initialize, selected_clients))
+        if not connected_clients or not clients_connected:
             report_logger.print_error("FAIL: Failed to connect selected clients")
             return
         report_logger.print_info(f"INFO: Successfully connected clients: {connected_clients}")
@@ -91,7 +98,6 @@ def test_multi_agent_onboarding_under_client_traffic(initialize):
         port = initialize.read_from_database("pdu",f"{random_extender}")
         initialize.pdu_on("pdu", port)
         report_logger.print_info(f"INFO: Power on command sent to Extender {random_extender} on port {port}")
-        step_index += 1
         step_index = onboarding_utils.perform_onboarding_and_verify(initialize,onboarding_type="staggered",extenders=[random_extender],step_index=step_index)
         step_index += 1
         report_logger.print_step(f"Step {step_index}: Validate iperf client logs for {random_client[0]} to ensure no packet loss during onboarding of the new Extender")

@@ -67,6 +67,7 @@ class FeatureInterfaceDE(DatabaseModule,
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
+        index = self.db_obj.read_from_database(device, index)
         cmd = f"rbuscli get Device.WiFi.DataElements.Network.SSID.{index}.SSID"
         output, error = connection_obj.execute_command(device, cmd, return_stderr=True)
         if 'Value :' not in output:
