@@ -41,8 +41,8 @@ Verify that EM controller and connected extenders are properly configured and op
 ### Test Procedure and Expected Results
 
 | Step Number | Controller | Extender | Expected Result |
-| ------------- | ------------ | ---------- | ----------------- | --- |
-| 1 | Verify that the multi ap controller having fronthaul and backhaul Multi-Link interfaces are properly configured and links are listed | N/A | N/A | Multi-Link configuration verified successfully |
+| ------------- | ------------ | ---------- | ----------------- |
+| 1 | Verify that the multi ap controller having fronthaul and backhaul Multi-Link interfaces are properly configured and links are listed | N/A | Multi-Link configuration verified successfully |
 | 2 | N/A | Verify that the extenders have fronthaul and backhaul Multi-Link interfaces properly configured and links are listed | Multi-Link configuration verified successfully |
 | 3 | verify that sta interface created for each extender's connection | N/A | STA interface verified successfully |
 | 4 | N/A | verify the multi link connection with parent device | Multi-Link connection with parent verified successfully |
@@ -94,13 +94,13 @@ Verify that both Wifi7 and non-Wifi7 clients are able to connect and maintain co
 
 | Step Number | Controller | Extender | Clients | Expected Result |
 | ------------- | ------------ | ---------- | ----------------- | --- |
-| 1 | Start the packet capture using sniffer and capture for 2 minutes | N/A | N/A | N/A | Packet capture started successfully |
-| 2 | Stop the packet capture after 2 minutes | N/A | N/A | N/A | Packet capture stopped successfully |
-| 3 | verify that fronthaul vaps are broadcasting with 802.11be enabled | N/A | N/A | N/A | Fronthaul VAPs are broadcasting with 802.11be enabled successfully |
-| 4 | start packet capture using sniffer | N/A | N/A | N/A | Packet capture started successfully |
+| 1 | Start the packet capture using sniffer and capture for 2 minutes | N/A | N/A | Packet capture started successfully |
+| 2 | Stop the packet capture after 2 minutes | N/A | N/A | Packet capture stopped successfully |
+| 3 | verify that fronthaul vaps are broadcasting with 802.11be enabled | N/A | N/A | Fronthaul VAPs are broadcasting with 802.11be enabled successfully |
+| 4 | start packet capture using sniffer | N/A | N/A | Packet capture started successfully |
 | 5 | N/A | N/A | Connect both Wifi7 and non-Wifi7 clients to the EasyMesh network | Clients are able to connect successfully |
-| 6 | Stop the packet capture after client connectivity verification | N/A | N/A | N/A | Packet capture stopped successfully |
-| 7 | verify the association request frame and verify Multi-Link extension is present. | N/A | N/A | Multi-Link extension is present in the association request frame successfully |
+| 6 | Stop the packet capture after client connectivity verification | N/A | N/A | Packet capture stopped successfully |
+| 7 | Verify that the Wi-Fi 7 client associating in MLO mode includes a Multi-Link element in its association request; do not require this element for non-Wi-Fi 7 clients. | N/A | N/A | The MLO client's association request contains a Multi-Link element; legacy clients can associate without it. |
 | 8 | N/A | N/A | Verify the client connectivity | Clients are able to ping google.com successfully |
 
 ---
@@ -150,6 +150,7 @@ Verify that enable/disable operations for individual radio on fronthaul are refl
 
 | Step Number | Controller | Extender | Clients | Expected Result |
 | ------------- | ------------ | ---------- | ----------------- | --- |
+| 1 | N/A | N/A | Connect MLO clients to the fronthaul network | MLO clients connected successfully |
 | 1 | Disable 2.4GHz fronthaul radio via `RDKBCLI` | N/A | N/A | Fronthaul radio disabled successfully |
 | 2 | fronthaul mld should not list 2.4ghz link | fronthaul mld should not list 2.4ghz link | N/A | Fronthaul 2.4GHz link not available in controller and extenders |
 | 3 | N/A | N/A | Verify that MLO clients are still connected and No packet loss is observed | MLO client connectivity maintained successfully |
@@ -312,7 +313,7 @@ Verify that the Controller sends the necessary configuration details to MLO-capa
 ### Test Procedure and Expected Results
 
 | Step Number | Controller | Extender | Expected Result |
-| ------------- | ------------ | ---------- | ----------------- | --- |
+| ------------- | ------------ | ---------- | ----------------- |
 | 1 | Start packet capture on the Controller | N/A | Packet capture started successfully on the Controller |
 | 2 | N/A | reboot all the extenders | Extenders rebooted successfully |
 | 3 | Wait for the extenders to come back online | N/A | Extenders are back online successfully |
