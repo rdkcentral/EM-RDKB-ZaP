@@ -57,6 +57,7 @@ def test_topology_response_1905_neighbor_device_tlv_validation(initialize):
 
         report_logger.print_step("STEP 4: Reboot and recover the selected leaf Extender")
         pre_reboot_boot_id = initialize.get_device_boot_id(selected_extender, method="cli")
+        reboot_started_at_wall = time.time()
         reboot_started_at = time.monotonic()
         initialize.reboot_device(selected_extender, method="cli")
         time.sleep(30)
@@ -74,6 +75,8 @@ def test_topology_response_1905_neighbor_device_tlv_validation(initialize):
         if not isinstance(recovery_time, (int, float)) or isinstance(recovery_time, bool):
             report_logger.print_error(f"FAIL: {selected_extender} recovery failed")
             return
+        # Use reboot start as the post-reboot capture boundary.
+        recovery_boundary = reboot_started_at_wall
 
         # Allow recovered topology information to reach the Controller.
         report_logger.print_step(f"STEP 5: Wait {TOPOLOGY_PROPAGATION_WAIT_SECONDS}s for topology propagation")
@@ -91,32 +94,60 @@ def test_topology_response_1905_neighbor_device_tlv_validation(initialize):
         # Count captured Query and Response CMDUs before validating neighbor TLVs.
         report_logger.print_step("STEP 7: Extract Topology Query/Response details from the IEEE 1905 capture")
         recovery_details = extract_topology_query_response_details(recovery_capture)
+        discovery_details = extract_topology_discovery_packet_details(recovery_capture)
+        rebooted_extender_al_mac = expected_devices[selected_extender].lower()
+        topology_discovery_boundary = get_first_topology_discovery_boundary(
+            discovery_details, rebooted_extender_al_mac, recovery_boundary
+        )
+        if topology_discovery_boundary is None:
+            report_logger.print_error(f"FAIL: No post-recovery Topology Discovery was received from {selected_extender} ({rebooted_extender_al_mac})")
+            return
         query_count = sum(detail["message_type"] == MSG_TYPE_AP_TOPOLOGY_QUERY for detail in recovery_details)
         response_count = sum(detail["message_type"] == MSG_TYPE_AP_TOPOLOGY_RESPONSE for detail in recovery_details)
         if not query_count or not response_count:
             report_logger.print_error(f"FAIL: Capture contains {query_count} Topology Query CMDU(s) and {response_count} Topology Response CMDU(s)")
             return
+        if not any(
+            detail["message_type"] == MSG_TYPE_AP_TOPOLOGY_RESPONSE
+            and detail["src_mac"] == rebooted_extender_al_mac
+            and detail["timestamp"] >= topology_discovery_boundary
+            for detail in recovery_details
+        ):
+            report_logger.print_error(f"FAIL: No post-recovery Topology Response was received from {selected_extender} ({rebooted_extender_al_mac})")
+            return
         report_logger.print_success(f"PASS: Capture contains {query_count} Topology Query CMDU(s) and {response_count} Topology Response CMDU(s)")
  
         # Collect neighbor MACs from each valid response before checking enabled devices.
         report_logger.print_step("STEP 8: Validate 1905 Neighbor Device TLVs in Topology Responses")
-        recovery_sets = extract_topology_response_1905_neighbor_macs(recovery_capture)
+        if not validate_topology_response_1905_neighbor_device_tlvs(
+            recovery_capture,
+            8,
+            discovery_details=discovery_details,
+            recovery_boundary=recovery_boundary,
+            responder_al_mac=rebooted_extender_al_mac,
+        ):
+            return
+        recovery_sets = extract_topology_response_1905_neighbor_macs(recovery_capture, start_time=topology_discovery_boundary)
         if not recovery_sets:
             report_logger.print_error("FAIL: Recovery capture contains no valid 1905 Neighbor Device TLV")
             return
 
-        recovered_neighbors = set().union(*recovery_sets)
-        expected_al_macs = {mac.lower() for mac in expected_devices.values()}
-        report_logger.print_info(f"INFO: Expected 1905 device AL MACs: {sorted(expected_al_macs)}")
-        report_logger.print_info(f"INFO: Observed 1905 Neighbor Device AL MACs: {sorted(recovered_neighbors)}")
-        additional_neighbors = sorted(recovered_neighbors - expected_al_macs)
-        if additional_neighbors:
-            report_logger.print_info(f"INFO: Additional neighbor AL MACs observed: {additional_neighbors}")
-        missing_neighbors = sorted(expected_al_macs - recovered_neighbors)
-        if missing_neighbors:
-            report_logger.print_error(f"FAIL: Missing enabled 1905 device AL MACs: {missing_neighbors}")
+        enabled_al_macs = {mac.lower() for mac in expected_devices.values()}
+        validation_passed = True
+        for response in recovery_sets:
+            responder_mac = response["responder_mac"]
+            report_logger.print_title(f"Validating Topology Response MID {response['message_id']} ({responder_mac} -> {response['destination_mac']})")
+            expected_neighbors = enabled_al_macs - {responder_mac}
+            actual_neighbors = response["neighbor_macs"]
+            report_logger.print_info(f"INFO: Response MID {response['message_id']} expected neighbors: {sorted(expected_neighbors)}")
+            report_logger.print_info(f"INFO: Response MID {response['message_id']} observed neighbors: {sorted(actual_neighbors)}")
+            missing_neighbors = sorted(expected_neighbors - actual_neighbors)
+            if missing_neighbors:
+                report_logger.print_error(f"FAIL: Response MID {response['message_id']} is missing expected neighbor AL MACs: {missing_neighbors}")
+                validation_passed = False
+        if not validation_passed:
             return
-        report_logger.print_success("PASS: Captured Topology Responses contain the known Controller and all Extender AL MAC addresses")
+        report_logger.print_success("PASS: Each Topology Response contains all expected neighbor AL MACs")
     except Exception as error:
         report_logger.print_error(f"FAIL: 1905 Neighbor Device TLV validation after Extender reboot failed: {error}")
     finally:

@@ -577,16 +577,45 @@ def extract_topology_query_response_details(capture_path):
         })
     return sorted(details, key=lambda packet: packet["timestamp"])
 
-def validate_topology_response_1905_neighbor_device_tlvs(capture_path, step):
+def get_first_topology_discovery_boundary(discovery_details, responder_al_mac, recovery_boundary=None):
     """
-    Syntax: validate_topology_response_1905_neighbor_device_tlvs(capture_path, step)
-    Description: Validate 1905 Neighbor Device TLVs in captured Topology Responses.
+    Syntax: get_first_topology_discovery_boundary(discovery_details, responder_al_mac, recovery_boundary=None)
+    Description: Find the first Topology Discovery timestamp for a responder after an optional recovery boundary.
+    Parameters:
+        discovery_details : Extracted Topology Discovery packet details.
+        responder_al_mac : Responder AL MAC address.
+        recovery_boundary : Optional minimum discovery timestamp.
+    Return Value: First eligible discovery timestamp, or None when no matching packet exists.
+    Example: get_first_topology_discovery_boundary(discovery_details, extender_al_mac, recovery_started_at)
+    """
+    responder_al_mac = responder_al_mac.lower()
+    timestamps = [
+        discovery["timestamp"]
+        for discovery in discovery_details
+        if discovery["al_mac"].lower() == responder_al_mac
+        and (recovery_boundary is None or discovery["timestamp"] >= recovery_boundary)
+    ]
+    return min(timestamps) if timestamps else None
+
+def validate_topology_response_1905_neighbor_device_tlvs(capture_path, step, discovery_details=None, recovery_boundary=None, responder_al_mac=None):
+    """
+    Syntax: validate_topology_response_1905_neighbor_device_tlvs(capture_path, step, discovery_details=None, recovery_boundary=None, responder_al_mac=None)
+    Description: Validate Neighbor Device TLVs in Topology Responses after the responder's first eligible Topology Discovery.
     Parameters:
         capture_path : Path to the PCAP file.
         step : Report step number.
-    Return Value: True when all captured Responses contain valid Neighbor Device TLVs; otherwise False.
-    Example: validate_topology_response_1905_neighbor_device_tlvs("topology.pcap", 1)
+        discovery_details : Optional extracted Topology Discovery packet details.
+        recovery_boundary : Optional minimum discovery timestamp after recovery.
+        responder_al_mac : Optional responder AL MAC used to select the Discovery boundary.
+    Return Value: True when all eligible Responses contain valid Neighbor Device TLVs; otherwise False.
+    Example: validate_topology_response_1905_neighbor_device_tlvs("topology.pcap", 1, discovery_details, recovery_started_at, extender_al_mac)
     """
+    boundary = None
+    if discovery_details is not None and responder_al_mac is not None:
+        boundary = get_first_topology_discovery_boundary(discovery_details, responder_al_mac, recovery_boundary)
+        if boundary is None:
+            report_logger.print_error(f"FAIL: No eligible Topology Discovery was received from {responder_al_mac}")
+            return False
     # Validate each Topology Response independently so one malformed packet is reported clearly.
     validation_results = []
     response_number = 0
@@ -596,9 +625,16 @@ def validate_topology_response_1905_neighbor_device_tlvs(capture_path, step):
         payload = bytes(packet[Ether].payload)
         if len(payload) < 8 or int.from_bytes(payload[2:4], "big") != MSG_TYPE_AP_TOPOLOGY_RESPONSE:
             continue
+        if boundary is not None and packet.time < boundary:
+            continue
         response_number += 1
         message_id = int.from_bytes(payload[4:6], "big")
         found, _lengths, values, _eom, error = parse_tlvs(payload)
+        report_logger.print_step(f"STEP {step}.{response_number}: Validate 1905 Neighbor Device TLV in Topology Response MID {message_id}")
+        if error or found is None or values is None:
+            report_logger.print_error(f"FAIL: Topology Response MID {message_id} contains malformed or truncated TLV data")
+            validation_results.append(False)
+            continue
         # Keep only 1905 Neighbor Device TLVs; other Response TLVs are outside this helper's scope.
         neighbor_tlvs = [value for tlv_type, value in zip(found, values) if tlv_type == TLV_TYPE_1905_NEIGHBOR_DEVICE_LIST]
         valid_tlvs = not error and bool(neighbor_tlvs)
@@ -606,7 +642,6 @@ def validate_topology_response_1905_neighbor_device_tlvs(capture_path, step):
             if len(value) < 6 or (len(value) - 6) % 7:
                 valid_tlvs = False
                 break
-        report_logger.print_step(f"STEP {step}.{response_number}: Validate 1905 Neighbor Device TLV in Topology Response MID {message_id}")
         if valid_tlvs:
             report_logger.print_success(f"PASS: Topology Response MID {message_id} contains {len(neighbor_tlvs)} valid 1905 Neighbor Device TLV(s)")
         elif error:
@@ -622,18 +657,21 @@ def validate_topology_response_1905_neighbor_device_tlvs(capture_path, step):
         return False
     return all(validation_results)
 
-def extract_topology_response_1905_neighbor_macs(capture_path):
+def extract_topology_response_1905_neighbor_macs(capture_path, start_time=None):
     """
-    Syntax: extract_topology_response_1905_neighbor_macs(capture_path)
+    Syntax: extract_topology_response_1905_neighbor_macs(capture_path, start_time=None)
     Description: Extract neighbor AL MAC sets from valid 1905 Neighbor Device TLVs.
     Parameters:
         capture_path : Path to the PCAP file.
-    Return Value: List of neighbor AL MAC sets extracted from valid Responses.
+        start_time : Optional packet timestamp boundary.
+    Return Value: List of Response records containing responder MAC, MID, and neighbor AL MAC set.
     Example: extract_topology_response_1905_neighbor_macs("topology.pcap")
     """
     neighbor_mac_sets = []
     for packet in reassemble_packets(capture_path):
         if not packet.haslayer(Ether):
+            continue
+        if start_time is not None and packet.time < start_time:
             continue
         payload = bytes(packet[Ether].payload)
         if len(payload) < 8 or int.from_bytes(payload[2:4], "big") != MSG_TYPE_AP_TOPOLOGY_RESPONSE:
@@ -647,13 +685,18 @@ def extract_topology_response_1905_neighbor_macs(capture_path):
         ]
         if not neighbor_tlv_values or any(len(value) < 6 or (len(value) - 6) % 7 for value in neighbor_tlv_values):
             continue
-        neighbor_macs = {packet[Ether].src.lower()}
+        neighbor_macs = set()
         for value in neighbor_tlv_values:
             neighbor_macs.update(
                 ":".join(f"{byte:02x}" for byte in value[offset:offset + 6])
                 for offset in range(6, len(value), 7)
             )
-        neighbor_mac_sets.append(neighbor_macs)
+        neighbor_mac_sets.append({
+            "responder_mac": packet[Ether].src.lower(),
+            "destination_mac": packet[Ether].dst.lower(),
+            "message_id": int.from_bytes(payload[4:6], "big"),
+            "neighbor_macs": neighbor_macs,
+        })
     return neighbor_mac_sets
 
 def filter_topology_packets_by_device_pair(query_response_details, controller_al_mac, extender_al_mac):
@@ -702,6 +745,10 @@ def validate_topology_query_tlvs(capture_path, boundaries=None):
         message_id = int.from_bytes(payload[4:6], "big")
         exchange = f"{packet[Ether].src.lower()} -> {packet[Ether].dst.lower()}"
         report_logger.print_title(f"Validating Topology Query MID {message_id} ({exchange})")
+        if error or found is None or lengths is None or values is None:
+            report_logger.print_error(f"FAIL: Query MID {message_id} contains malformed or truncated TLV data")
+            validation_passed = False
+            continue
         structure_valid = not error and bool(found) and eom and found[-1] == TLV_TYPE_END_OF_MESSAGE
         length_valid = bool(lengths) and lengths[-1] == 0 and not any(length < 0 for length in lengths)
         profile_count_valid = found.count(QUERY_PROFILE_TLV) == 1
@@ -764,6 +811,10 @@ def validate_topology_response_tlvs(capture_path, boundaries=None):
         message_id = int.from_bytes(payload[4:6], "big")
         exchange = f"{packet[Ether].src.lower()} -> {packet[Ether].dst.lower()}"
         report_logger.print_title(f"Validating Topology Response MID {message_id} ({exchange})")
+        if error or found is None or lengths is None or values is None:
+            report_logger.print_error(f"FAIL: Response MID {message_id} contains malformed or truncated TLV data")
+            validation_passed = False
+            continue
         structure_valid = not error and bool(found) and eom and found[-1] == TLV_TYPE_END_OF_MESSAGE
         length_valid = bool(lengths) and lengths[-1] == 0 and not any(length < 0 for length in lengths)
         counts = {tlv: found.count(tlv) for tlv in set(found)}
@@ -971,13 +1022,12 @@ def validate_topology_query_response_exchanges(query_response_details, controlle
 
     if discovery_details is not None:
         # Ignore Query/Response traffic captured before each Extender's first Discovery.
-        boundaries = {}
-        for discovery in discovery_details:
-            al_mac = discovery["al_mac"].lower()
-            if al_mac in extender_al_macs and al_mac not in boundaries:
-                boundaries[al_mac] = float(discovery["timestamp"])
+        boundaries = {
+            al_mac: get_first_topology_discovery_boundary(discovery_details, al_mac)
+            for al_mac in extender_al_macs
+        }
         # Every expected Extender must announce itself before its traffic is validated.
-        missing_boundaries = extender_al_macs - set(boundaries)
+        missing_boundaries = {al_mac for al_mac, boundary in boundaries.items() if boundary is None}
         if missing_boundaries:
             report_logger.print_error("FAIL: No post-recovery Topology Discovery found for Extender AL MAC(s): " + ", ".join(sorted(missing_boundaries)))
             return False
@@ -988,8 +1038,18 @@ def validate_topology_query_response_exchanges(query_response_details, controlle
             and packet["timestamp"] >= boundaries.get(packet["dst_mac"], float("-inf"))
         ]
     if len(extender_al_macs) > 1:
-        # Validate each Controller–Extender exchange independently.
-        exchanges_valid = True
+        # Check MID uniqueness across all configured Controller–Extender pairs before splitting exchanges.
+        pair_details = [
+            packet for packet in query_response_details
+            if (
+                packet["src_mac"] == controller_al_mac and packet["dst_mac"] in extender_al_macs
+            ) or (
+                packet["dst_mac"] == controller_al_mac and packet["src_mac"] in extender_al_macs
+            )
+        ]
+        exchanges_valid = validate_topology_query_mid_uniqueness(pair_details)
+        if not exchanges_valid:
+            report_logger.print_error("FAIL: Outstanding Topology Query MIDs are not unique per originator")
         for extender_al_mac in sorted(extender_al_macs):
             report_logger.print_title(f"Validate Controller ({controller_al_mac}) <-> Extender ({extender_al_mac}) exchange")
             if not validate_topology_query_response_exchanges( filter_topology_packets_by_device_pair( query_response_details, controller_al_mac, extender_al_mac ), controller_al_mac, [extender_al_mac], step, iteration=iteration, ):
@@ -1088,39 +1148,69 @@ def validate_topology_response_tlv_format(tlv_type, value, length):
             return False
         offset = 1
         for _ in range(value[0]):
-            if offset + 7 > length:
+            if offset + 1 > length:
                 return False
-            interface_count = value[offset + 6]
-            offset += 7 + (6 * interface_count)
+            interface_count = value[offset]
+            offset += 1 + (6 * interface_count)
             if offset > length:
                 return False
         return offset == length
     if tlv_type == TLV_TYPE_SUPPORTED_SERVICE:
-        return bool(value) and value[0] == length - 1
+        return bool(value) and value[0] == length - 1 and all(service in {0x00, 0x01} for service in value[1:])
     if tlv_type == TLV_TYPE_AP_OPERATIONAL_BSS:
-        # Validate each BSS record and its variable SSID field.
-        if length < 7:
+        # Validate each radio, BSS record, and variable SSID field.
+        if length < 1:
             return False
-        bss_count = value[6]
-        offset = 7
-        for _ in range(bss_count):
+        offset = 1
+        for _ in range(value[0]):
             if offset + 7 > length:
                 return False
-            ssid_length = value[offset + 6]
+            bss_count = value[offset + 6]
             offset += 7
-            if offset + ssid_length > length:
-                return False
-            offset += ssid_length
+            for _ in range(bss_count):
+                if offset + 7 > length:
+                    return False
+                ssid_length = value[offset + 6]
+                offset += 7
+                if offset + ssid_length > length:
+                    return False
+                offset += ssid_length
         return offset == length
     if tlv_type == TLV_TYPE_ASSOCIATED_CLIENTS:
-        if length < 7:
+        if length < 1:
             return False
-        client_count = value[6]
-        return length == 7 + (10 * client_count)
+        offset = 1
+        for _ in range(value[0]):
+            if offset + 8 > length:
+                return False
+            client_count = int.from_bytes(value[offset + 6:offset + 8], "big")
+            offset += 8
+            record_length = 8 * client_count
+            if offset + record_length > length:
+                return False
+            offset += record_length
+        return offset == length
     if tlv_type == QUERY_PROFILE_TLV:
         return length == 1 and value[0] in {0x01, 0x02, 0x03}
     if tlv_type == TLV_TYPE_BSS_CONFIG_REPORT:
-        return length > 0
+        if length < 1:
+            return False
+        offset = 1
+        for _ in range(value[0]):
+            if offset + 7 > length:
+                return False
+            offset += 6
+            bss_count = value[offset]
+            offset += 1
+            for _ in range(bss_count):
+                if offset + 9 > length:
+                    return False
+                flags = value[offset + 6]
+                ssid_length = value[offset + 8]
+                if flags & 0x03 or value[offset + 7] or offset + 9 + ssid_length > length:
+                    return False
+                offset += 9 + ssid_length
+        return offset == length
     if tlv_type in {
         # Extension TLVs require a non-empty payload.
         TLV_TYPE_BACKHAUL_STA_RADIO_CAPABILITIES,
@@ -1130,7 +1220,16 @@ def validate_topology_response_tlv_format(tlv_type, value, length):
         TLV_TYPE_TID_TO_LINK_MAPPING_POLICY,
     }:
         return length > 0
-    if tlv_type in {TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST, TLV_TYPE_1905_NEIGHBOR_DEVICE_LIST}:
-        return length > 0
+    if tlv_type == TLV_TYPE_BACKHAUL_STA_RADIO_CAPABILITIES:
+        if length < 7:
+            return False
+        flags = value[6]
+        if flags & 0x7F:
+            return False
+        return length == 13 if flags & 0x80 else length == 7
+    if tlv_type == TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST:
+        return length >= 6 and (length - 6) % 6 == 0
+    if tlv_type == TLV_TYPE_1905_NEIGHBOR_DEVICE_LIST:
+        return length >= 6 and (length - 6) % 7 == 0
     return False
 

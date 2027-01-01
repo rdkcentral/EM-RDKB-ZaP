@@ -69,6 +69,9 @@ def test_topology_query_response_after_extender_reboots(initialize):
         capture_name = device_utils.start_capture(initialize, "controller", "topology_query_response_after_extender_reboots", step=3)
         capture_started = True
 
+        # Allow the Extenders to leave their pre-reboot state before recovery validation.
+        time.sleep(30)
+
         # Recover all rebooted Extenders concurrently within the recovery KPI.
         report_logger.print_step("STEP 4: Recover all rebooted Extenders concurrently")
         recovery_results = {}
