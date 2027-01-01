@@ -56,7 +56,6 @@ def perform_onboarding_and_verify(initialize,onboarding_type="sequential", exten
     for extender in extenders:
         if onboarding_type == "sequential":
             report_logger.print_info(f"INFO: Enabled extender: {extender}")
-            report_logger.print_info(f"INFO: Turning off {extender}")
             initialize.connect_with_device("pdu")
             extender_port = initialize.read_from_database("pdu", f"{extender}")
             report_logger.print_info(f"INFO: Turning off {extender} on port {extender_port}")
@@ -83,7 +82,6 @@ def perform_onboarding_and_verify(initialize,onboarding_type="sequential", exten
         connected = False
         report_logger.print_step(f"Step {step_index}: Trying to connect with {extender}")
         for i in range(1, 41):
-            report_logger.print_info(f"INFO: FOR loop iteration : {i}")
             report_logger.print_info(f"INFO: Trying to connect with {extender}")
             result = initialize.connect_with_device(extender)
             if result is True:

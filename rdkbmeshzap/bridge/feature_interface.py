@@ -325,13 +325,14 @@ class FeatureInterface(FeatureInterfaceModules):
         iw_dev_interfce_info = self.get_iw_dev_interface_info(device, iface=interface)
         return iface_obj.get_mld_status(iw_dev_interfce_info)
 
-    def get_operating_channel(self,device: str,band: str,method: str = 'cli') -> int:
+    def get_operating_channel(self,device: str,band: str,interface: str=None,method: str = 'cli') -> int:
         """
         Get the operating channel for the specified band.
 
         Args:
             device: Device name.
             band: '2.4', '5', or '6'
+            interface: The network interface to querry
             method: Interface method (default: cli)
 
         Returns:
@@ -339,7 +340,7 @@ class FeatureInterface(FeatureInterfaceModules):
         """
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
-        return iface_obj.get_operating_channel(device, band)
+        return iface_obj.get_operating_channel(device, band, interface)
 
     def copy_file_to_remote(self,
                             device: str,
@@ -817,3 +818,49 @@ class FeatureInterface(FeatureInterfaceModules):
         zi_logger.print_context()
         iface_obj = self.get_feature_interface_module_object(method)
         return iface_obj.get_device_boot_id(device)
+
+    def get_process_id(self, device, process_name: str, method: str = 'cli') -> int:
+        """
+        Get the Process ID of the given process name
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_process_id(device, process_name)
+
+    def get_haultype(self, device: str, index: str, method: str = 'de') -> str:
+        """
+        Get the device Haul Type
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_haultype(device, index)
+
+    def get_band(self, device: str, index:str, method:str = 'de') -> str:
+        """
+        Get band
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_band(device, index)     
+
+    def get_bss_bssid(self, device, device_index: str, radio_index: str, bss_index:str, method:str = 'de') -> str:
+        """
+        Get the BSSID for each radio using the device index and radio index.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_bss_bssid(device, device_index, radio_index, bss_index)
+
+    def get_operating_frequency(self,device: str,band: str,interface: str, method: str = 'cli') -> int:
+        """
+        Get the operating frequency for the specified band.
+        Args:
+            device: Device name.
+            band: '2.4', '5', or '6'
+            method: Interface method (default: cli)
+        Returns:
+            Operating frequency number.
+        """
+        zi_logger.print_context()
+        iface_obj = self.get_feature_interface_module_object(method)
+        return iface_obj.get_operating_frequency(device, band, interface)

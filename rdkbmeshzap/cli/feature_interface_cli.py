@@ -573,13 +573,15 @@ class FeatureInterfaceCLI(DatabaseModule,
 
     def get_operating_channel(self,
                             device: str,
-                            band: str) -> int:
+                            band: str,
+                            interface: str = None) -> int:
         """
         Get the operating channel for the specified band.
 
         Args:
             device: Device name.
             band: '2.4', '5', or '6'
+            interface: The network interface to querry
         """
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
@@ -587,9 +589,8 @@ class FeatureInterfaceCLI(DatabaseModule,
         band_ranges = {"2.4": (2400, 2483.5), "5": (5000, 5900), "6": (5925, 7125)}
         if band not in band_ranges:
             raise ValueError(f"Unsupported band: {band}")
-        interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
-        if not interface:
-            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
+        if interface is None:
+            interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
         lower_frequency, upper_frequency = band_ranges[band]
         command = (
             f"iw dev {shlex.quote(interface)} info | "
@@ -1129,3 +1130,55 @@ class FeatureInterfaceCLI(DatabaseModule,
         if not boot_id:
             raise RuntimeError(f"Invalid boot ID output from {device}: {output!r}")
         return boot_id
+
+    def get_process_id(self, device, process_name: str) -> str:
+        """
+        Get the Process ID of the given process name
+        """
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        command = f"pidof {process_name}"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error:
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        return str(output).strip()
+
+    def get_operating_frequency(self, device: str, band: str, interface: str) -> int:
+        """
+        Get the operating frequency in MHz for the specified band.
+        Args:
+            device: Device name.
+            band: '2.4', '5', or '6'
+            interface: The network interface to query
+        Returns:
+            Operating frequency in MHz.
+        """
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        band_ranges = {
+            "2.4": (2400, 2483.5),
+            "5": (5000, 5900),
+            "6": (5925, 7125)}
+        if band not in band_ranges:
+            raise ValueError(f"Unsupported band: {band}")
+        # interface = self.db_obj.read_from_database(device, "fronthaul_mld_interface")
+        if not interface:
+            raise ValueError(f"Missing fronthaul_mld_interface configuration for {device}")
+        lower_frequency, upper_frequency = band_ranges[band]
+        command = (
+            f"iw dev {shlex.quote(interface)} info | "
+            f"awk -v lower={lower_frequency} -v upper={upper_frequency} "
+            "'$1 == \"channel\" { "
+            "frequency = $3; "
+            "gsub(/[()]/, \"\", frequency); "
+            "if (frequency >= lower && frequency <= upper) print frequency "
+            "}'")
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if error:
+            raise RuntimeError(f"Command execution failed: {command}. stderr: {error.strip()}")
+        output = output.strip()
+        if not output:
+            raise RuntimeError(f"No operating frequency found for band {band} on device {device}. Command: {command}")
+        return int(float(output))

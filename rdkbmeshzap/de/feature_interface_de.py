@@ -67,19 +67,12 @@ class FeatureInterfaceDE(DatabaseModule,
         zi_logger.print_context()
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
-        try:
-            index = self.db_obj.read_from_database(device, index)
-            #interface = self.db_obj.read_from_database(device, "wifi_iface").format(index)
-        except Exception as err: # pylint: disable=broad-except
-            zi_logger.log(f"ERROR: {err}")
-            raise RuntimeError(f"Could not find out the Radio of the device : {device}")
-        cutVal = '{print $3}'
-        command = f"dmcli eRT getv Device.WiFi.DataElements.Network.SSID.{index}.SSID | grep 'value:' | awk -F': ' '{cutVal}'"
-        output, error = connection_obj.execute_command(device, command,
-                                                   return_stderr=True)
-        if error != '':
-            raise RuntimeError(f"Command execution failed : {command}")
-        return str(output).strip()
+        index = self.db_obj.read_from_database(device, index)
+        cmd = f"rbuscli get Device.WiFi.DataElements.Network.SSID.{index}.SSID"
+        output, error = connection_obj.execute_command(device, cmd, return_stderr=True)
+        if 'Value :' not in output:
+            raise RuntimeError(f"Command execution failed : {output.strip()}")
+        return output.partition('Value :')[2].strip()
 
     def check_ssid(self,
                    device: str,
@@ -397,6 +390,47 @@ class FeatureInterfaceDE(DatabaseModule,
         connection = self.db_obj.read_from_database(device, 'connection')
         connection_obj = self.get_connection_module_object(connection)
         cmd = f"rbuscli get Device.WiFi.DataElements.Network.Device.{device_index}.Radio.{radio_index}.BSS.{bss_index}.SSID"
+        output, error = connection_obj.execute_command(device, cmd, return_stderr=True)
+        if 'Value :' not in output:
+            raise RuntimeError(f"Command execution failed : {output.strip()}")
+        return output.partition('Value :')[2].strip()
+
+    def get_haultype(self, device: str, index: str) -> str:
+        """
+        Get the device Haul Type
+        """
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        index = self.db_obj.read_from_database(device, index)
+        command = f"rbuscli get Device.WiFi.DataElements.Network.SSID.{index}.HaulType"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if 'Value :' not in output:
+            raise RuntimeError(f"Command execution failed : {output.strip()}")
+        return output.partition('Value :')[2].strip()
+
+    def get_band(self, device: str, index:str) -> str:
+        """
+        Get the operating band
+        """
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        index = self.db_obj.read_from_database(device, index)
+        command = f"rbuscli get Device.WiFi.DataElements.Network.SSID.{index}.Band"
+        output, error = connection_obj.execute_command(device, command, return_stderr=True)
+        if 'Value :' not in output:
+            raise RuntimeError(f"Command execution failed : {output.strip()}")
+        return output.partition('Value :')[2].strip()
+
+    def get_bss_bssid(self, device, device_index: str, radio_index: str, bss_index:str) -> str:
+        """
+        Get the BSSID for each radio using the device index and radio index.
+        """
+        zi_logger.print_context()
+        connection = self.db_obj.read_from_database(device, 'connection')
+        connection_obj = self.get_connection_module_object(connection)
+        cmd = f"rbuscli get Device.WiFi.DataElements.Network.Device.{device_index}.Radio.{radio_index}.BSS.{bss_index}.BSSID"
         output, error = connection_obj.execute_command(device, cmd, return_stderr=True)
         if 'Value :' not in output:
             raise RuntimeError(f"Command execution failed : {output.strip()}")
