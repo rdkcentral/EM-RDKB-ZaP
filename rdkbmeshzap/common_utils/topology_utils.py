@@ -1031,12 +1031,28 @@ def validate_topology_query_response_exchanges(query_response_details, controlle
         if missing_boundaries:
             report_logger.print_error("FAIL: No post-recovery Topology Discovery found for Extender AL MAC(s): " + ", ".join(sorted(missing_boundaries)))
             return False
-        # Retain traffic only after both endpoints have crossed their Discovery boundary.
-        query_response_details = [
+        def after_discovery_boundaries(packet):
+            return all(
+                packet["timestamp"] >= boundaries.get(mac, float("-inf"))
+                for mac in (packet["src_mac"], packet["dst_mac"])
+            )
+
+        eligible_queries = [
             packet for packet in query_response_details
-            if packet["timestamp"] >= boundaries.get(packet["src_mac"], float("-inf"))
-            and packet["timestamp"] >= boundaries.get(packet["dst_mac"], float("-inf"))
+            if packet["message_type"] == MSG_TYPE_AP_TOPOLOGY_QUERY and after_discovery_boundaries(packet)
         ]
+        eligible_responses = [
+            response for response in query_response_details
+            if response["message_type"] == MSG_TYPE_AP_TOPOLOGY_RESPONSE and after_discovery_boundaries(response)
+            and any(
+                query["msg_id"] == response["msg_id"]
+                and query["src_mac"] == response["dst_mac"]
+                and query["dst_mac"] == response["src_mac"]
+                and query["timestamp"] <= response["timestamp"]
+                for query in eligible_queries
+            )
+        ]
+        query_response_details = eligible_queries + eligible_responses
     if len(extender_al_macs) > 1:
         # Check MID uniqueness across all configured Controller–Extender pairs before splitting exchanges.
         pair_details = [
@@ -1172,7 +1188,7 @@ def validate_topology_response_tlv_format(tlv_type, value, length):
                     return False
                 ssid_length = value[offset + 6]
                 offset += 7
-                if offset + ssid_length > length:
+                if ssid_length > 32 or offset + ssid_length > length:
                     return False
                 offset += ssid_length
         return offset == length
@@ -1207,13 +1223,12 @@ def validate_topology_response_tlv_format(tlv_type, value, length):
                     return False
                 flags = value[offset + 6]
                 ssid_length = value[offset + 8]
-                if flags & 0x03 or value[offset + 7] or offset + 9 + ssid_length > length:
+                if flags & 0x03 or value[offset + 7] or ssid_length > 32 or offset + 9 + ssid_length > length:
                     return False
                 offset += 9 + ssid_length
         return offset == length
     if tlv_type in {
         # Extension TLVs require a non-empty payload.
-        TLV_TYPE_BACKHAUL_STA_RADIO_CAPABILITIES,
         TLV_TYPE_AGENT_AP_MLD_CONFIGURATION,
         TLV_TYPE_BACKHAUL_STA_MLD_CONFIGURATION,
         TLV_TYPE_ASSOCIATED_STA_MLD_CONFIGURATION,

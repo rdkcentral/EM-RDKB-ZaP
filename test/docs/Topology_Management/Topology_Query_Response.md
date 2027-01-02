@@ -328,9 +328,8 @@ Extenders after one Extender is removed and all remaining Extenders reboot.
 
 ## Objective
 
-Verify the TLVs in every captured Topology Query and Topology Response for each
- Extender, including TLV types, cardinality, lengths, values, and proper
-termination.
+Verify the TLVs in every captured Topology Query and Topology Response,
+including TLV types, cardinality, lengths, values, and proper termination.
 
 ## Test Type
 
@@ -370,15 +369,18 @@ termination.
 | Message | TLV | Cardinality | Length and value validation |
 |---------|-----|-------------|-----------------------------|
 | Topology Query | Multi-AP Profile (`0xB3`) | Exactly one | Length is 1 and the profile value is `0x01`, `0x02`, or `0x03`. |
-| Topology Query | End of Message (`0x00`) | Exactly one, final TLV | Length is 0 and no trailing data is present. |
+| Topology Query | End of Message (`0x00`) | Exactly one, final TLV | Length is 0; any bytes after it must be zero-valued padding. |
 | Topology Query | Any other TLV | Not allowed | Any occurrence fails validation. |
 | Topology Response | Device Information | Exactly one | TLV length and device-entry structure are valid. |
 | Topology Response | AP Operational BSS | Exactly one | TLV length and BSS-entry structure are valid. |
 | Topology Response | Multi-AP Profile (`0xB3`) | Exactly one | Length is 1 and the profile value is `0x01`, `0x02`, or `0x03`. |
 | Topology Response | BSS Configuration Report | Exactly one | TLV length and BSS configuration structure are valid. |
-| Topology Response | Device Bridging Capability, Non-1905 Neighbor Device List, 1905 Neighbor Device, or TID-to-Link Mapping Policy | Zero or more | Each occurrence has a valid TLV length and value structure. |
-| Topology Response | Supported Service, Associated Clients, Backhaul STA Radio Capabilities, Agent AP MLD Configuration, Associated STA MLD Configuration, or Backhaul STA MLD Configuration | Zero or one | Each occurrence has a valid TLV length and value structure. |
-| Topology Response | End of Message (`0x00`) | Exactly one, final TLV | Length is 0 and no trailing data is present. |
+| Topology Response | Device Bridging Capability, Non-1905 Neighbor Device List, or 1905 Neighbor Device | Zero or more | Each occurrence has a valid TLV length and complete record structure. |
+| Topology Response | TID-to-Link Mapping Policy | Zero or more | A non-empty value is required; deeper field validation is not performed. |
+| Topology Response | Supported Service or Associated Clients | Zero or one | Each occurrence has a valid length and value structure. |
+| Topology Response | Backhaul STA Radio Capabilities | Zero or one | Length and reserved capability flags are validated. |
+| Topology Response | Agent AP MLD Configuration, Associated STA MLD Configuration, or Backhaul STA MLD Configuration | Zero or one | A non-empty value is required; deeper field validation is not performed. |
+| Topology Response | End of Message (`0x00`) | Exactly one, final TLV | Length is 0; any bytes after it must be zero-valued padding. |
 | Topology Response | Any other TLV | Not allowed | Any occurrence fails validation. |
 
 ## Test Procedure and Expected Results
