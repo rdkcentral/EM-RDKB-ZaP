@@ -186,7 +186,12 @@ def parse_tlvs(payload):
         tlv_values.append(tlv_value)  # Append TLV value
         # Check End of Message
         if tlv_type == TLV_TYPE_END_OF_MESSAGE:
+            if tlv_length != 0:
+                return None, None, None, False, "End of Message TLV must have zero length"
             found_end_of_message = True
+            trailing_data = payload[tlv_value_end:]
+            if any(byte != 0 for byte in trailing_data):
+                return None, None, None, False, "Unexpected data after End of Message TLV"
             break
         current_position += 3 + tlv_length
     return found_tlvs, tlv_lengths, tlv_values, found_end_of_message, None
