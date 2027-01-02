@@ -1041,17 +1041,28 @@ def validate_topology_query_response_exchanges(query_response_details, controlle
             packet for packet in query_response_details
             if packet["message_type"] == MSG_TYPE_AP_TOPOLOGY_QUERY and after_discovery_boundaries(packet)
         ]
-        eligible_responses = [
-            response for response in query_response_details
-            if response["message_type"] == MSG_TYPE_AP_TOPOLOGY_RESPONSE and after_discovery_boundaries(response)
-            and any(
-                query["msg_id"] == response["msg_id"]
-                and query["src_mac"] == response["dst_mac"]
-                and query["dst_mac"] == response["src_mac"]
-                and query["timestamp"] <= response["timestamp"]
-                for query in eligible_queries
-            )
+        ignored_queries = [
+            packet for packet in query_response_details
+            if packet["message_type"] == MSG_TYPE_AP_TOPOLOGY_QUERY and not after_discovery_boundaries(packet)
         ]
+        eligible_query_times = defaultdict(list)
+        for query in eligible_queries:
+            eligible_query_times[(query["msg_id"], query["src_mac"], query["dst_mac"])].append(query["timestamp"])
+        ignored_query_keys = {
+            (query["msg_id"], query["src_mac"], query["dst_mac"])
+            for query in ignored_queries
+        }
+        # Exclude only Responses paired with pre-Discovery Queries; retain others for MID validation.
+        eligible_responses = []
+        for response in query_response_details:
+            if response["message_type"] != MSG_TYPE_AP_TOPOLOGY_RESPONSE or not after_discovery_boundaries(response):
+                continue
+            query_key = (response["msg_id"], response["dst_mac"], response["src_mac"])
+            if (
+                any(timestamp <= response["timestamp"] for timestamp in eligible_query_times.get(query_key, []))
+                or query_key not in ignored_query_keys
+            ):
+                eligible_responses.append(response)
         query_response_details = eligible_queries + eligible_responses
     if len(extender_al_macs) > 1:
         # Check MID uniqueness across all configured Controller–Extender pairs before splitting exchanges.
